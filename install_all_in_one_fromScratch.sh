@@ -208,6 +208,7 @@ fi
 # 2. SVWS-Server aus dem GitHub-Branch bauen
 #############################################
 TEMURINVERSION="temurin-21-jdk"
+PHPVERSION="8.4"     # PHP-Version des WeNoM (PHP-FPM), wie in install_wenom_testserver.sh
 # Git-Klon direkt neben dem Installationsverzeichnis (Ordner SVWS-Server)
 SVWS_DIR="$(dirname "$SCRIPTS_DIR")/SVWS-Server"
 LINUX_DIST_DIR="${SVWS_DIR}/deployment/linux-installer/build/distributions"
@@ -394,7 +395,8 @@ if [ -n "$WENOM_ZIP" ]; then
     echo "Spiele $(basename "$WENOM_ZIP") ein..."
     unzip -q -o "$WENOM_ZIP" -d /var/www/html/wenom
     chown -R www-data:www-data /var/www/html/wenom
-    systemctl restart 'php*-fpm.service'
+    # PHP-FPM nach dem WeNoM-Update neu starten
+    systemctl restart "php${PHPVERSION}-fpm"
 else
     echo "Hinweis: Kein gebautes WeNoM gefunden, die Release-Version bleibt installiert."
 fi
@@ -459,7 +461,7 @@ cat > "$INDEX_FILE" <<EOF
 <!DOCTYPE html>
 <html lang="de">
 <head>
-    <title>${SERVER_HOST} - Testplattform</title>
+    <title>Testserver</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta charset="UTF-8">
     <link rel="stylesheet" href="https://www.w3schools.com/w3css/4/w3.css">
@@ -676,7 +678,7 @@ cat > "${TESTZUGANG_DIR}/index.html" <<EOF
 <!DOCTYPE html>
 <html lang="de">
 <head>
-    <title>${SERVER_HOST} - Testzugang</title>
+    <title>Testserver</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta charset="UTF-8">
     <link rel="stylesheet" href="https://www.w3schools.com/w3css/4/w3.css">

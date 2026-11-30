@@ -62,6 +62,7 @@ for arg in "$@"; do
 done
 
 INSTALLPATH=/var/www/html/wenom
+PHPVERSION=8.4     # PHP-Version des WeNoM-Servers (PHP-FPM)
 SVWSVERSION=""
 
 # Parameter auswerten
@@ -149,6 +150,9 @@ if [ "$DO_UPDATE" = true ]; then
     chown -R www-data:www-data "$INSTALLPATH"
     find "$INSTALLPATH" -type d -exec chmod 755 {} +
     find "$INSTALLPATH" -type f -exec chmod 644 {} +
+
+    # PHP-FPM nach dem WeNoM-Update neu starten
+    systemctl restart php${PHPVERSION}-fpm
 
     # API-Setup triggern
     curl -k --request GET --url https://localhost/api/setup \

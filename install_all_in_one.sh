@@ -244,7 +244,7 @@ cat > "$INDEX_FILE" <<EOF
 <!DOCTYPE html>
 <html lang="de">
 <head>
-    <title>${SERVER_HOST} - Testplattform</title>
+    <title>Testserver</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta charset="UTF-8">
     <link rel="stylesheet" href="https://www.w3schools.com/w3css/4/w3.css">
@@ -383,7 +383,7 @@ cat > "${TESTZUGANG_DIR}/index.html" <<EOF
 <!DOCTYPE html>
 <html lang="de">
 <head>
-    <title>${SERVER_HOST} - Testzugang</title>
+    <title>Testserver</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta charset="UTF-8">
     <link rel="stylesheet" href="https://www.w3schools.com/w3css/4/w3.css">

@@ -77,6 +77,7 @@ WEBLUPO_BUILD_DIR="${SVWS_DIR}/svws-webclient/laufbahnplanung/build"
 SVWS_APP_PATH="/opt/app/svws"
 SVWS_CONFIG="${SVWS_APP_PATH}/svwsconfig.json"
 WENOM_DIR="/var/www/html/wenom"
+PHPVERSION="8.4"     # PHP-Version des WeNoM (PHP-FPM), wie in install_wenom_testserver.sh
 WEBLUPO_DIR="/var/www/html/weblupo"
 DOWNLOAD_DIR="/var/www/html/download"
 INDEX_FILE="/var/www/html/index.html"
@@ -252,7 +253,8 @@ systemctl restart svws
 echo "Spiele $(basename "$WENOM_ZIP") ein..."
 unzip -q -o "$WENOM_ZIP" -d "$WENOM_DIR"
 chown -R www-data:www-data "$WENOM_DIR"
-systemctl restart 'php*-fpm.service'
+# PHP-FPM nach dem WeNoM-Update neu starten
+systemctl restart "php${PHPVERSION}-fpm"
 # WeNoM-Datenbank (app.sqlite) und ggf. neues Client-Secret (client.sec) anlegen.
 # Muss nach dem Löschen der app.sqlite (Schritt 3) und vor dem Kopieren
 # des Secrets in den Testzugang (Schritt 10) laufen.

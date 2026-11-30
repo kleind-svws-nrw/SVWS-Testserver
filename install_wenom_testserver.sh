@@ -56,7 +56,7 @@ for arg in "$@"; do
 done
 
 DOMAIN=""
-PHPVERSION=8.4
+PHPVERSION=8.4     # PHP-Version für Apache/PHP-FPM
 INSTALLPATH=/var/www/html/wenom
 
 # Parameter-Abfrage mit getopts
@@ -175,6 +175,8 @@ cd $INSTALLPATH
 wget $DOWNLOADPATH
 unzip -o *.zip
 
+# PHP-FPM nach dem Einspielen des WeNoM neu starten
+systemctl restart php${PHPVERSION}-fpm
 
 # Rechte setzen
 chmod -R 755 $INSTALLPATH
