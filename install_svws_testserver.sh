@@ -131,9 +131,18 @@ EOF
 chmod 600 .env
 
 # Installation starten
-if ! bash "install-${SVWSVERSION}.sh"; then
-  echo "Fehler: Die Installation des SVWS-Servers ist fehlgeschlagen."
-  exit 1
+bash "install-${SVWSVERSION}.sh"
+INSTALLER_RC=$?
+
+# Der Linux-Installer liefert nicht immer einen verlässlichen Exit-Code
+# (er meldet teils Fehler, obwohl alles geklappt hat). Maßgeblich ist daher,
+# ob der Dienst svws danach läuft.
+sleep 5
+if systemctl is-active --quiet svws; then
+    [ "$INSTALLER_RC" -ne 0 ] && echo "Hinweis: Der Installer meldete Exit-Code ${INSTALLER_RC}, der Dienst svws läuft aber."
+else
+    echo "Fehler: Die Installation des SVWS-Servers ist fehlgeschlagen (Exit-Code ${INSTALLER_RC}, Dienst svws läuft nicht)."
+    exit 1
 fi
 
 # SVWS-Tools derselben Version installieren (install_tools.sh neben diesem Skript)

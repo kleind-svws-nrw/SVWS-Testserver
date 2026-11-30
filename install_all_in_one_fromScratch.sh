@@ -347,12 +347,20 @@ chmod 600 "$ENV_FILE"
 INSTALL_WORK_DIR=$(mktemp -d)
 cp "$INSTALL_SCRIPT" "$INSTALL_ARCHIVE" "$ENV_FILE" "$INSTALL_WORK_DIR"/
 echo "Installiere $(basename "$INSTALL_ARCHIVE") mit $(basename "$INSTALL_SCRIPT")..."
-if ! ( cd "$INSTALL_WORK_DIR" && bash "./$(basename "$INSTALL_SCRIPT")" ); then
-    rm -rf "$INSTALL_WORK_DIR"
-    echo "Fehler: Die Installation des SVWS-Servers ist fehlgeschlagen."
+( cd "$INSTALL_WORK_DIR" && bash "./$(basename "$INSTALL_SCRIPT")" )
+INSTALLER_RC=$?
+rm -rf "${INSTALL_WORK_DIR:?}"
+
+# Der Linux-Installer liefert nicht immer einen verlässlichen Exit-Code
+# (er meldet teils Fehler, obwohl alles geklappt hat). Maßgeblich ist daher,
+# ob der Dienst svws danach läuft.
+sleep 5
+if systemctl is-active --quiet svws; then
+    [ "$INSTALLER_RC" -ne 0 ] && echo "Hinweis: Der Installer meldete Exit-Code ${INSTALLER_RC}, der Dienst svws läuft aber."
+else
+    echo "Fehler: Die Installation des SVWS-Servers ist fehlgeschlagen (Exit-Code ${INSTALLER_RC}, Dienst svws läuft nicht)."
     exit 1
 fi
-rm -rf "$INSTALL_WORK_DIR"
 
 # ServerMode aus -m setzen (der Installer richtet den Standard ein)
 if set_svws_config "ServerMode" "$SERVERMODE"; then

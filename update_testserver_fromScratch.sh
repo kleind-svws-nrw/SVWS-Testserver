@@ -70,5 +70,12 @@ sudo -u svws ./gradlew wipe
 sudo -u svws ./gradlew assemble
 systemctl start svws
 
+# Erfolg daran messen, ob der Dienst nach dem Start läuft
+sleep 5
 systemctl -t service | grep $SERVICE_NAME >> "$LOG_FILE"
-echo "--- Update beendet: $(date) ---" | tee -a "$LOG_FILE"
+if systemctl is-active --quiet "$SERVICE_NAME"; then
+    echo "--- Update beendet: $(date) - Dienst ${SERVICE_NAME} läuft ---" | tee -a "$LOG_FILE"
+else
+    echo "--- Fehler: $(date) - Dienst ${SERVICE_NAME} läuft nach dem Update nicht ---" | tee -a "$LOG_FILE"
+    exit 1
+fi
