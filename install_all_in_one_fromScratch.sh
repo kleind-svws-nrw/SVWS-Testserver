@@ -461,7 +461,7 @@ cat > "$INDEX_FILE" <<EOF
 <!DOCTYPE html>
 <html lang="de">
 <head>
-    <title>Testserver</title>
+    <title>SVWS-Testserver</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta charset="UTF-8">
     <link rel="stylesheet" href="https://www.w3schools.com/w3css/4/w3.css">
@@ -474,7 +474,7 @@ cat > "$INDEX_FILE" <<EOF
 <header class="w3-container header-bg">
     <div class="w3-row">
         <div class="w3-half w3-container">
-            <h1><a href="https://www.svws.nrw.de/" style="text-decoration:none;">SVWS-Server</a></h1>
+            <h1><a href="https://www.svws.nrw.de/" style="text-decoration:none;">SVWS-Testserver</a></h1>
             <h4>Testplattform</h4>
         </div>
         <div class="w3-half w3-container">
@@ -678,7 +678,7 @@ cat > "${TESTZUGANG_DIR}/index.html" <<EOF
 <!DOCTYPE html>
 <html lang="de">
 <head>
-    <title>Testserver</title>
+    <title>SVWS-Testserver</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta charset="UTF-8">
     <link rel="stylesheet" href="https://www.w3schools.com/w3css/4/w3.css">
@@ -691,7 +691,7 @@ cat > "${TESTZUGANG_DIR}/index.html" <<EOF
 <header class="w3-container header-bg">
     <div class="w3-row">
         <div class="w3-half w3-container">
-            <h1><a href="../" style="text-decoration:none;">SVWS-Server</a></h1>
+            <h1><a href="../" style="text-decoration:none;">SVWS-Testserver</a></h1>
             <h4>Testzugang</h4>
         </div>
         <div class="w3-half w3-container">
