@@ -145,13 +145,17 @@ set_svws_config() {
 # Neueste Datei aus einer Liste
 newest() { printf '%s\n' "$@" | sort -V | tail -n 1; }
 
-# Ersetzt den Inhalt des ersten <tbody> einer HTML-Datei durch neue Zeilen
-#   replace_first_tbody <Datei> <Zeilen>
+# Ersetzt den Inhalt eines <tbody> einer HTML-Datei durch neue Zeilen.
+# Ohne Markierung das erste <tbody>, sonst das erste <tbody> nach der Zeile,
+# die die Markierung enthält (z. B. die Tabellenüberschrift).
+#   replace_first_tbody <Datei> <Zeilen> [<Markierung>]
 replace_first_tbody() {
-    local file="$1" rows="$2" tmp
+    local file="$1" rows="$2" marker="${3:-}" tmp
     tmp=$(mktemp)
-    if ROWS="$rows" awk '
-        !done && /<tbody>/   { print; printf "%s", ENVIRON["ROWS"]; skip=1; next }
+    if ROWS="$rows" MARKER="$marker" awk '
+        BEGIN                { armed = (ENVIRON["MARKER"] == "") }
+        !armed && index($0, ENVIRON["MARKER"]) { armed=1 }
+        armed && !done && /<tbody>/ { print; printf "%s", ENVIRON["ROWS"]; skip=1; next }
         skip && /<\/tbody>/  { skip=0; done=1 }
         !skip                { print }
         END { if (!done) exit 1 }
@@ -338,13 +342,13 @@ cp "$INSTALL_SCRIPT" "$INSTALL_ARCHIVE" "$WENOM_ZIP" "$WEBLUPO_ZIP" "$DOWNLOAD_D
 chown www-data:www-data "$DOWNLOAD_DIR"/*
 
 if [ -f "$INDEX_FILE" ]; then
-    # Nur die erste Tabelle (Download Files) wird ersetzt,
+    # Nur die Tabelle "Download Files" wird ersetzt,
     # die Tabelle mit den Links zu den Servern bleibt erhalten
     DOWNLOAD_ROWS=""
     while IFS= read -r f; do
         DOWNLOAD_ROWS+=$(table_row "download/${f}" "$f")$'\n'
     done < <(find "$DOWNLOAD_DIR" -maxdepth 1 -type f -printf '%f\n' | sort)
-    replace_first_tbody "$INDEX_FILE" "$DOWNLOAD_ROWS" || exit 1
+    replace_first_tbody "$INDEX_FILE" "$DOWNLOAD_ROWS" "<th>Download Files</th>" || exit 1
 
     BUILD_DATE=$(date '+%Y-%m-%d %H:%M')
     sed -i "s|<p><b>BUILD .*</b></p>|<p><b>BUILD ${BUILD_DATE} - BRANCH ${BUILD_BRANCH} - SERVERMODE ${SERVERMODE}</b></p>|" "$INDEX_FILE"

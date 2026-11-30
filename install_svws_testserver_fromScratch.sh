@@ -126,7 +126,7 @@ DROP DATABASE IF EXISTS test;
 DELETE FROM mysql.db WHERE Db='test' OR Db='test\\_%';
 FLUSH PRIVILEGES;
 " > mysql_secure_installation.sql
-mysql < mysql_secure_installation.sql
+mariadb < mysql_secure_installation.sql
 rm mysql_secure_installation.sql
 
 # MariaDB-Root-Passwort in die .env schreiben (wird z. B. von

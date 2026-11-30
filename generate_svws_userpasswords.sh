@@ -124,7 +124,7 @@ chmod 600 "$CONF_FILE"
 echo "Starte Passwort-Update für Schema: ${SCHEMA_NAME}..."
 
 # Auslesen der User
-USERS=$(mysql --defaults-extra-file="$CONF_FILE" -N -s -e "SELECT ID, Benutzername FROM ${SCHEMA_NAME}.Credentials WHERE Benutzername != 'Admin';")
+USERS=$(mariadb --defaults-extra-file="$CONF_FILE" -N -s -e "SELECT ID, Benutzername FROM ${SCHEMA_NAME}.Credentials WHERE Benutzername != 'Admin';")
 
 # Prüfen ob der Befehl geklappt hat
 if [ $? -ne 0 ]; then
@@ -178,7 +178,7 @@ echo "Alle Passwörter außer für \"Admin\" gesetzt. Die Passwörter wurden in 
 # Optional (-np): neues Kennwort für Admin ganz zum Schluss setzen,
 # weil die Anmeldung danach evtl. nicht mehr mit dem alten Kennwort klappt
 if [ -n "$TESTDB_ADMIN_PASSWORD" ]; then
-    ADMIN_ID=$(mysql --defaults-extra-file="$CONF_FILE" -N -s -e "SELECT ID FROM ${SCHEMA_NAME}.Credentials WHERE Benutzername = 'Admin';")
+    ADMIN_ID=$(mariadb --defaults-extra-file="$CONF_FILE" -N -s -e "SELECT ID FROM ${SCHEMA_NAME}.Credentials WHERE Benutzername = 'Admin';")
     if [ -z "$ADMIN_ID" ]; then
         echo "[FEHLER] Der Benutzer Admin wurde in ${SCHEMA_NAME} nicht gefunden."
         exit 1

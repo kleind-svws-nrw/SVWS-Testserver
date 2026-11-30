@@ -133,7 +133,7 @@ fi
 # 2. Datenbank-Dump erstellen
 DUMP_FILE="temp_${DB_NAME}.sql"
 echo "Erstelle Dump von $DB_NAME..."
-if mysqldump -h localhost -u root "$DB_NAME" > "$DUMP_FILE"; then
+if mariadb-dump -h localhost -u root "$DB_NAME" > "$DUMP_FILE"; then
     
     for i in $(seq 1 "$COUNT"); do
         NEW_DB="${DB_NAME}_$i"

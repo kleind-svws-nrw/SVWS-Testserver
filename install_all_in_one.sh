@@ -280,21 +280,26 @@ cat > "$INDEX_FILE" <<EOF
         <table class="w3-table w3-bordered w3-hoverable">
             <thead>
                 <tr class="w3-light-grey">
-                    <th>Test Server</th>
+                    <th>Testserver</th>
+                    <th>Adresse</th>
                 </tr>
             </thead>
             <tbody>
                 <tr>
-                    <td>SVWS-Server: <a href="https://${SERVER_HOST}:8443/">https://${SERVER_HOST}:8443</a></td>
+                    <td>SVWS-Server</td>
+                    <td><a href="https://${SERVER_HOST}:8443/">https://${SERVER_HOST}:8443</a></td>
                 </tr>
                 <tr>
-                    <td>SVWS-WeNoM: <a href="https://${SERVER_HOST}/">https://${SERVER_HOST}</a></td>
+                    <td>SVWS-WeNoM</td>
+                    <td><a href="https://${SERVER_HOST}/">https://${SERVER_HOST}</a></td>
                 </tr>
                 <tr>
-                    <td>SVWS-WebLuPO: <a href="http://${SERVER_HOST}/weblupo/">http://${SERVER_HOST}/weblupo/</a></td>
+                    <td>SVWS-WebLuPO</td>
+                    <td><a href="http://${SERVER_HOST}/weblupo/">http://${SERVER_HOST}/weblupo/</a></td>
                 </tr>
-                 <tr>
-                    <td>SVWS-Tools: <a href="https://${SERVER_HOST}:8443/app/start">https://${SERVER_HOST}:8443/app/start</a></td>
+                <tr>
+                    <td>SVWS-Tools</td>
+                    <td><a href="https://${SERVER_HOST}:8443/app/start">https://${SERVER_HOST}:8443/app/start</a></td>
                 </tr>
             </tbody>
         </table>

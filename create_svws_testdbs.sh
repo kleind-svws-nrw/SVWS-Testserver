@@ -85,6 +85,8 @@ fi
 # --- STANDARD-EINSTELLUNGEN ---
 REPO_URL="https://github.com/SVWS-NRW/SVWS-TestSqlites"
 FOLDER_NAME="SVWS-TestSqlites"
+# Immer neben diesem Skript, unabhängig vom aktuellen Verzeichnis
+TESTDB_DIR="${SCRIPT_DIR}/${FOLDER_NAME}"
 USERNAME="svwsadmin"
 PASSWORD=""
 API_URL="https://localhost:8443/api/schema/root/import/sqlite/"
@@ -102,8 +104,8 @@ done
 
 # Prüfen, ob es den Schema-Benutzer in MariaDB schon gibt
 USER_EXISTS=false
-if command -v mysql &> /dev/null; then
-    USER_COUNT=$(MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mysql -u root -N -B \
+if command -v mariadb &> /dev/null; then
+    USER_COUNT=$(MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mariadb -u root -N -B \
         -e "SELECT COUNT(*) FROM mysql.user WHERE User='${USERNAME//\'/\'\'}';" 2>/dev/null || echo "")
     if [ -z "$USER_COUNT" ]; then
         echo "Hinweis: Die Benutzer in MariaDB konnten nicht geprüft werden."
@@ -136,77 +138,82 @@ fi
 echo "Schema-Benutzer: $USERNAME"
 
 # Ordner erstellen, falls er nicht existiert
-mkdir -p "$FOLDER_NAME"
+mkdir -p "$TESTDB_DIR"
 
 # --- ZWEI PFADE: Einzel-Download ODER Git-Repo ---
 if [ -n "$DOWNLOAD_URL" ]; then
     echo -e "\n=== Einzelne Datei herunterladen ==="
     echo "URL: $DOWNLOAD_URL"
-    
-    # Dateinamen aus der URL extrahieren
     FILE_NAME=$(basename "$DOWNLOAD_URL")
-    
-    # Prüfe ob curl oder wget vorhanden ist
+    TARGET="${TESTDB_DIR}/${FILE_NAME}"
+
+    # Nur herunterladen, wenn die Datei fehlt oder auf dem Server neuer ist
     if command -v curl &> /dev/null; then
-        curl -sL "$DOWNLOAD_URL" -o "${FOLDER_NAME}/${FILE_NAME}"
+        if [ -f "$TARGET" ]; then
+            curl -sfL -z "$TARGET" -o "$TARGET" "$DOWNLOAD_URL"
+        else
+            curl -sfL -o "$TARGET" "$DOWNLOAD_URL"
+        fi
     elif command -v wget &> /dev/null; then
-        wget -q "$DOWNLOAD_URL" -O "${FOLDER_NAME}/${FILE_NAME}"
+        ( cd "$TESTDB_DIR" && wget -q -N "$DOWNLOAD_URL" )
     else
         echo "Fehler: Weder curl noch wget ist installiert, um die Datei herunterzuladen."
         exit 1
     fi
-    echo "✓ Datei '$FILE_NAME' wurde nach '$FOLDER_NAME/' heruntergeladen."
+    echo "✓ Datei '$FILE_NAME' liegt in '$TESTDB_DIR/'."
+
+    # Nur diese eine Datei importieren
+    sqlite_files=("$TARGET")
 
 else
     echo -e "\n=== 1. Prüfe Git-Installation ==="
     if ! command -v git &> /dev/null; then
-        echo "Git ist nicht installiert. Versuche Git zu installieren..."
-        if command -v apt-get &> /dev/null; then
-            sudo apt-get update && sudo apt-get install -y git
-        elif command -v dnf &> /dev/null; then
-            sudo dnf install -y git
-        elif command -v yum &> /dev/null; then
-            sudo yum install -y git
-        elif command -v pacman &> /dev/null; then
-            sudo pacman -S --noconfirm git
-        else
-            echo "Fehler: Paketmanager nicht erkannt. Bitte installiere Git manuell."
-            exit 1
-        fi
+        echo "Git ist nicht installiert. Installiere Git..."
+        apt-get update && apt-get install -y git
     else
         echo "✓ Git ist bereits installiert."
     fi
 
-    echo -e "\n=== 2. Prüfe Verzeichnis und Repository ==="
-    if [ ! -d "$FOLDER_NAME/.git" ]; then
-        echo "Ordner '$FOLDER_NAME' ist kein Git-Repo. Klonen wird gestartet..."
-        git clone "$REPO_URL" "$FOLDER_NAME"
-    else
-        echo "✓ Ordner '$FOLDER_NAME' existiert bereits."
+    echo -e "\n=== 2. Testdatenbanken aktualisieren (nur Änderungen) ==="
+    # Ist der Ordner noch kein Git-Repository (neu oder nur mit Einzel-Downloads),
+    # wird er zu einem gemacht - vorhandene Dateien bleiben dabei erhalten.
+    if [ ! -d "${TESTDB_DIR}/.git" ]; then
+        git -C "$TESTDB_DIR" init -q
+        git -C "$TESTDB_DIR" remote add origin "$REPO_URL"
     fi
 
-    echo -e "\n=== 3. Wechsel in das Verzeichnis und git pull ==="
-    cd "$FOLDER_NAME"
-    echo "Aktualisiere Repository..."
-    git pull
-    # Wieder ins Ursprungsverzeichnis wechseln
-    cd "$SCRIPT_DIR"
+    OLD_COMMIT=$(git -C "$TESTDB_DIR" rev-parse -q --verify HEAD || true)
+    # Nur den aktuellen Stand holen (--depth 1); Git überträgt dabei nur
+    # Dateien, die sich gegenüber dem vorhandenen Stand geändert haben.
+    git -C "$TESTDB_DIR" fetch -q --depth 1 origin HEAD
+    NEW_COMMIT=$(git -C "$TESTDB_DIR" rev-parse FETCH_HEAD)
+
+    if [ "$OLD_COMMIT" = "$NEW_COMMIT" ]; then
+        echo "✓ Testdatenbanken sind bereits aktuell, es wurde nichts heruntergeladen."
+    else
+        git -C "$TESTDB_DIR" reset -q --hard FETCH_HEAD
+        if [ -n "$OLD_COMMIT" ]; then
+            echo "✓ Testdatenbanken aktualisiert. Geänderte Dateien:"
+            git -C "$TESTDB_DIR" diff --name-only "$OLD_COMMIT" "$NEW_COMMIT" 2>/dev/null | sed 's/^/   /' || true
+        else
+            echo "✓ Testdatenbanken heruntergeladen."
+        fi
+    fi
+
+    echo -e "\n=== 3. Suche nach .sqlite Dateien im Ordner '$TESTDB_DIR' ==="
+    shopt -s nullglob
+    sqlite_files=("${TESTDB_DIR}"/*.sqlite)
 fi
 
-
-echo -e "\n=== 4. Suche nach .sqlite Dateien im Ordner '$FOLDER_NAME' ==="
-shopt -s nullglob
-sqlite_files=("${FOLDER_NAME}"/*.sqlite)
-
 if [ ${#sqlite_files[@]} -eq 0 ]; then
-    echo "Keine .sqlite-Dateien im Ordner '$FOLDER_NAME' gefunden."
+    echo "Keine .sqlite-Dateien im Ordner '$TESTDB_DIR' gefunden."
     exit 0
 fi
 
 echo "Gefundene Dateien: ${#sqlite_files[@]}"
 
 
-echo -e "\n=== 5. Führe Import via Curl für jede Datei aus ==="
+echo -e "\n=== 4. Führe Import via Curl für jede Datei aus ==="
 for file in "${sqlite_files[@]}"; do
     # Dateinamen isolieren und Endung abschneiden für den Schema-Namen
     file_name=$(basename "$file")
