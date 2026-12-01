@@ -31,23 +31,38 @@
 # --- Hilfe ---
 usage() {
     cat <<EOF
-Verwendung: bash $(basename "$0") [-np <Neues Admin-Passwort>]
+Verwendung: bash $(basename "$0") -s <Schema> | -a  [-u <Admin>] [-ap <Admin-Kennwort>]
+                                   [-rp <Root-Passwort>] [-o <Datei>] [-np <Neues Admin-Kennwort>]
 
 Setzt für alle Benutzer einer SVWS-Datenbank außer Admin ein zufälliges Kennwort
-und schreibt die Liste in die Datei Kennwoerter.txt.
-Vor dem Aufruf oben im Skript eintragen oder als Umgebungsvariablen übergeben:
-SERVERNAME, APP_PORT, SCHEMA_NAME, MARIADB_ROOT_PASSWORD, SVWS_ADMIN,
-SVWS_ADMIN_PW (darf leer sein) und optional OUTPUT_FILE (Standard: Kennwoerter.txt).
+und schreibt die Liste in eine Datei (Standard: Kennwoerter.txt).
+Mit -a für alle SVWS-Datenbanken nacheinander.
+Ohne -s und -a werden die vorhandenen SVWS-Datenbanken aufgelistet.
 
 Optionen:
+  -s   Name der SVWS-Datenbank (Schema)
+  -a   Alle SVWS-Datenbanken bearbeiten. Je Datenbank entsteht eine Datei
+       Kennwoerter_<Datenbank>.txt im Ordner aus -o (Standard: aktueller Ordner)
+  -u   SVWS-Benutzer, mit dem die Kennwörter gesetzt werden (Standard: Admin)
+  -ap  Aktuelles Kennwort dieses Benutzers (Standard: leer)
+  -rp  MariaDB-Root-Passwort (Standard: MARIADB_ROOT_PASSWORD aus der .env,
+       sonst Abfrage auf der Konsole)
+  -o   Ausgabedatei (Standard: Kennwoerter.txt), mit -a ein Ordner
   -np  Neues Kennwort für den Benutzer Admin. Wird zum Schluss gesetzt,
        nachdem alle anderen Benutzer ein neues Kennwort erhalten haben.
        Ohne -np wird TESTDB_ADMIN_PASSWORD aus der .env neben dem Skript
        genommen; steht es dort nicht, bleibt das Kennwort von Admin unverändert.
   -h   Diese Hilfe anzeigen
 
-Beispiel:
-  bash $(basename "$0") -np NeuesAdminKennwort
+Die Werte können auch als Umgebungsvariablen übergeben werden:
+SERVERNAME, APP_PORT, SCHEMA_NAME, MARIADB_ROOT_PASSWORD, SVWS_ADMIN,
+SVWS_ADMIN_PW und OUTPUT_FILE. Optionen haben Vorrang.
+
+Beispiele:
+  bash $(basename "$0")
+  bash $(basename "$0") -s gymabi
+  bash $(basename "$0") -a -o Kennwoerter
+  bash $(basename "$0") -s gymabi -ap AltesKennwort -np NeuesAdminKennwort
 EOF
     exit "${1:-1}"
 }
@@ -66,51 +81,54 @@ SERVERNAME="${SERVERNAME:-localhost}"
 APP_PORT="${APP_PORT:-8443}"
 SCHEMA_NAME="${SCHEMA_NAME:-}"
 MARIADB_ROOT_PASSWORD="${MARIADB_ROOT_PASSWORD:-}"
-SVWS_ADMIN="${SVWS_ADMIN:-}"
+SVWS_ADMIN="${SVWS_ADMIN:-Admin}"
 SVWS_ADMIN_PW="${SVWS_ADMIN_PW:-}"      # darf leer sein (z. B. Admin ohne Kennwort)
 OUTPUT_FILE="${OUTPUT_FILE:-Kennwoerter.txt}"
 
-# Parameter auswerten (-np besteht aus zwei Buchstaben, daher ohne getopts)
+# Parameter auswerten (Optionen mit zwei Buchstaben, daher ohne getopts)
 TESTDB_ADMIN_PASSWORD=""
+ALL_DBS=false
+OUTPUT_GIVEN=false
+need_value() {
+    if [ -z "${2:-}" ]; then
+        echo "Fehler: $1 braucht einen Wert."
+        usage
+    fi
+}
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        -np)
-            if [ -z "${2:-}" ]; then
-                echo "Fehler: -np braucht ein Kennwort."
-                usage
-            fi
-            TESTDB_ADMIN_PASSWORD="$2"
-            shift 2
-            ;;
-        *)
-            usage
-            ;;
+        -s)  need_value "$1" "${2:-}"; SCHEMA_NAME="$2";           shift 2 ;;
+        -u)  need_value "$1" "${2:-}"; SVWS_ADMIN="$2";            shift 2 ;;
+        -ap) need_value "$1" "${2:-}"; SVWS_ADMIN_PW="$2";         shift 2 ;;
+        -rp) need_value "$1" "${2:-}"; MARIADB_ROOT_PASSWORD="$2"; shift 2 ;;
+        -o)  need_value "$1" "${2:-}"; OUTPUT_FILE="$2"; OUTPUT_GIVEN=true; shift 2 ;;
+        -a)  ALL_DBS=true; shift ;;
+        -np) need_value "$1" "${2:-}"; TESTDB_ADMIN_PASSWORD="$2"; shift 2 ;;
+        *)   usage ;;
     esac
 done
 
-# Ohne -np: Admin-Kennwort aus der .env neben dem Skript übernehmen, falls vorhanden
-if [ -z "$TESTDB_ADMIN_PASSWORD" ]; then
-    ENV_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/.env"
-    if [ -f "$ENV_FILE" ]; then
-        TESTDB_ADMIN_PASSWORD=$(grep -E '^TESTDB_ADMIN_PASSWORD=' "$ENV_FILE" | tail -n 1 | cut -d '=' -f2- | tr -d '"' | tr -d "'")
-        [ -n "$TESTDB_ADMIN_PASSWORD" ] && echo "Admin-Kennwort aus $ENV_FILE übernommen (TESTDB_ADMIN_PASSWORD)."
-    fi
+# Fehlende Werte aus der .env neben dem Skript übernehmen
+ENV_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/.env"
+env_value() {
+    grep -E "^$1=" "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d '=' -f2- | tr -d '"' | tr -d "'"
+}
+if [ -z "$TESTDB_ADMIN_PASSWORD" ] && [ -f "$ENV_FILE" ]; then
+    TESTDB_ADMIN_PASSWORD=$(env_value TESTDB_ADMIN_PASSWORD)
+    [ -n "$TESTDB_ADMIN_PASSWORD" ] && echo "Neues Admin-Kennwort aus $ENV_FILE übernommen (TESTDB_ADMIN_PASSWORD)."
+fi
+if [ -z "$MARIADB_ROOT_PASSWORD" ] && [ -f "$ENV_FILE" ]; then
+    MARIADB_ROOT_PASSWORD=$(env_value MARIADB_ROOT_PASSWORD)
+fi
+if [ -z "$MARIADB_ROOT_PASSWORD" ]; then
+    read -r -s -p "MariaDB-Root-Passwort: " MARIADB_ROOT_PASSWORD
+    echo
 fi
 
-if [ -z "$SCHEMA_NAME" ] || [ -z "$SVWS_ADMIN" ]; then
-    echo "Fehler: SCHEMA_NAME und SVWS_ADMIN müssen gesetzt sein (oben im Skript oder als Umgebungsvariablen)."
-    usage
-fi
-
-# Falls die Datei existiert, leeren wir sie für einen sauberen Durchlauf
-> "$OUTPUT_FILE"
-
-echo "Starte Passwort-Update für Schema: ${SCHEMA_NAME}..."
-
-# Erstellen einer temporäre Konfigurationsdatei
+# Temporäre Konfigurationsdatei mit dem Root-Passwort (beim Beenden immer löschen)
 CONF_FILE=$(mktemp)
-# Temporäre Datei mit dem Root-Passwort beim Beenden des Skripts immer löschen
 trap 'rm -f "$CONF_FILE"' EXIT
+chmod 600 "$CONF_FILE"
 cat << EOF > "$CONF_FILE"
 [client]
 user=root
@@ -118,8 +136,71 @@ password="${MARIADB_ROOT_PASSWORD}"
 host=localhost
 EOF
 
-# Sicherstellen, dass nur der aktuelle User die Datei lesen kann
-chmod 600 "$CONF_FILE"
+if ! mariadb --defaults-extra-file="$CONF_FILE" -e "SELECT 1;" > /dev/null 2>&1; then
+    echo "[FEHLER] Anmeldung als root an der MariaDB fehlgeschlagen. Prüfe das Passwort."
+    exit 1
+fi
+
+SVWS_DBS=$(mariadb --defaults-extra-file="$CONF_FILE" -N -s -e \
+    "SELECT TABLE_SCHEMA FROM information_schema.TABLES WHERE TABLE_NAME = 'Credentials' ORDER BY TABLE_SCHEMA;")
+
+# -a: das Skript für jede SVWS-Datenbank einmal aufrufen
+if [ "$ALL_DBS" = true ]; then
+    if [ -n "$SCHEMA_NAME" ]; then
+        echo "Fehler: -a und -s können nicht zusammen verwendet werden."
+        usage
+    fi
+    if [ -z "$SVWS_DBS" ]; then
+        echo "Keine SVWS-Datenbanken gefunden."
+        exit 0
+    fi
+    OUT_DIR="."
+    [ "$OUTPUT_GIVEN" = true ] && OUT_DIR="$OUTPUT_FILE"
+    mkdir -p "$OUT_DIR"
+
+    # Werte an die einzelnen Aufrufe weitergeben (SVWS_ADMIN_PW darf leer sein)
+    export SERVERNAME APP_PORT MARIADB_ROOT_PASSWORD SVWS_ADMIN SVWS_ADMIN_PW
+    NP_ARGS=()
+    [ -n "$TESTDB_ADMIN_PASSWORD" ] && NP_ARGS=(-np "$TESTDB_ADMIN_PASSWORD")
+
+    FAILED=()
+    while IFS= read -r DB; do
+        [ -z "$DB" ] && continue
+        echo "=================================================="
+        echo "Datenbank: ${DB}"
+        echo "=================================================="
+        if ! bash "${BASH_SOURCE[0]}" -s "$DB" -o "${OUT_DIR}/Kennwoerter_${DB}.txt" "${NP_ARGS[@]}"; then
+            FAILED+=("$DB")
+        fi
+    done <<< "$SVWS_DBS"
+
+    echo
+    if [ ${#FAILED[@]} -eq 0 ]; then
+        echo "Fertig: Kennwörter für alle Datenbanken gesetzt. Listen: ${OUT_DIR}/Kennwoerter_<Datenbank>.txt"
+    else
+        echo "Fertig mit Fehlern bei: ${FAILED[*]}"
+        exit 1
+    fi
+    exit 0
+fi
+
+# Ohne -s: vorhandene SVWS-Datenbanken (mit Tabelle Credentials) auflisten
+if [ -z "$SCHEMA_NAME" ]; then
+    echo "Fehler: Keine Datenbank angegeben (-s)."
+    echo "Vorhandene SVWS-Datenbanken:"
+    [ -n "$SVWS_DBS" ] && printf '%s\n' "$SVWS_DBS" | sed 's/^/  - /'
+    echo
+    usage
+fi
+
+# Nur einfache Schemanamen zulassen (sie stehen direkt im SQL)
+if [[ ! "$SCHEMA_NAME" =~ ^[A-Za-z0-9_]+$ ]]; then
+    echo "Fehler: Ungültiger Datenbankname '${SCHEMA_NAME}'."
+    exit 1
+fi
+
+# Falls die Datei existiert, leeren wir sie für einen sauberen Durchlauf
+> "$OUTPUT_FILE"
 
 echo "Starte Passwort-Update für Schema: ${SCHEMA_NAME}..."
 
@@ -128,8 +209,7 @@ USERS=$(mariadb --defaults-extra-file="$CONF_FILE" -N -s -e "SELECT ID, Benutzer
 
 # Prüfen ob der Befehl geklappt hat
 if [ $? -ne 0 ]; then
-    echo "[FEHLER] Datenbank-Zugriff verweigert. Prüfe das Passwort."
-    rm -f "$CONF_FILE"
+    echo "[FEHLER] Die Benutzer der Datenbank ${SCHEMA_NAME} konnten nicht gelesen werden."
     exit 1
 fi
 
