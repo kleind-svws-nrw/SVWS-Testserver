@@ -55,7 +55,7 @@ Optionen:
   -h   Diese Hilfe anzeigen
 
 Die Werte können auch als Umgebungsvariablen übergeben werden:
-SERVERNAME, APP_PORT, SCHEMA_NAME, MARIADB_ROOT_PASSWORD, SVWS_ADMIN,
+SERVERNAME, APP_PORT, SCHEMA_NAME, MARIADB_ROOT_PASSWORD, MARIADB_PORT (Standard: 3306), SVWS_ADMIN,
 SVWS_ADMIN_PW und OUTPUT_FILE. Optionen haben Vorrang.
 
 Beispiele:
@@ -82,6 +82,7 @@ APP_PORT="${APP_PORT:-8443}"
 SCHEMA_NAME="${SCHEMA_NAME:-}"
 MARIADB_ROOT_PASSWORD="${MARIADB_ROOT_PASSWORD:-}"
 SVWS_ADMIN="${SVWS_ADMIN:-Admin}"
+MARIADB_PORT="${MARIADB_PORT:-3306}"
 SVWS_ADMIN_PW="${SVWS_ADMIN_PW:-}"      # darf leer sein (z. B. Admin ohne Kennwort)
 OUTPUT_FILE="${OUTPUT_FILE:-Kennwoerter.txt}"
 
@@ -111,7 +112,7 @@ done
 # Fehlende Werte aus der .env neben dem Skript übernehmen
 ENV_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/.env"
 env_value() {
-    grep -E "^$1=" "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d '=' -f2- | tr -d '"' | tr -d "'"
+    grep -E "^$1=" "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r'
 }
 if [ -z "$TESTDB_ADMIN_PASSWORD" ] && [ -f "$ENV_FILE" ]; then
     TESTDB_ADMIN_PASSWORD=$(env_value TESTDB_ADMIN_PASSWORD)
@@ -125,19 +126,53 @@ if [ -z "$MARIADB_ROOT_PASSWORD" ]; then
     echo
 fi
 
+# Prüfen, ob die MariaDB auf dem Port erreichbar ist
+if ! timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/${MARIADB_PORT}" 2>/dev/null; then
+    echo "[FEHLER] Port ${MARIADB_PORT} auf 127.0.0.1 ist nicht erreichbar."
+    echo "Ohne diesen Port ist keine Verbindung zur MariaDB möglich."
+    echo "Mögliche Ursachen:"
+    echo "  - Die MariaDB läuft nicht:        systemctl status mariadb"
+    echo "  - Sie lauscht auf anderem Port:   ss -ltnp | grep mariadb"
+    echo "    (dann z. B. MARIADB_PORT=3307 bash $(basename "$0") ...)"
+    echo "  - Netzwerkzugriff ist abgeschaltet (skip-networking oder bind-address"
+    echo "    in /etc/mysql/mariadb.conf.d/50-server.cnf)"
+    exit 1
+fi
+
 # Temporäre Konfigurationsdatei mit dem Root-Passwort (beim Beenden immer löschen)
 CONF_FILE=$(mktemp)
 trap 'rm -f "$CONF_FILE"' EXIT
 chmod 600 "$CONF_FILE"
-cat << EOF > "$CONF_FILE"
+
+# Zugangsdaten für einen Host schreiben: "localhost" nutzt den Unix-Socket,
+# "127.0.0.1" eine TCP-Verbindung (wie der SVWS-Server bzw. die Anmeldemaske)
+write_conf() {
+    cat << EOF > "$CONF_FILE"
 [client]
 user=root
 password="${MARIADB_ROOT_PASSWORD}"
-host=localhost
+host=$1
 EOF
+    [ "$1" = "localhost" ] || printf 'protocol=TCP\nport=%s\n' "$MARIADB_PORT" >> "$CONF_FILE"
+}
 
-if ! mariadb --defaults-extra-file="$CONF_FILE" -e "SELECT 1;" > /dev/null 2>&1; then
-    echo "[FEHLER] Anmeldung als root an der MariaDB fehlgeschlagen. Prüfe das Passwort."
+DB_ERROR=""
+DB_OK=false
+for DB_HOST in localhost 127.0.0.1; do
+    write_conf "$DB_HOST"
+    if DB_ERROR=$(mariadb --defaults-extra-file="$CONF_FILE" -e "SELECT 1;" 2>&1 >/dev/null); then
+        DB_OK=true
+        [ "$DB_HOST" = "localhost" ] || echo "Hinweis: Anmeldung per Socket nicht möglich, verbinde per TCP (${DB_HOST})."
+        break
+    fi
+done
+
+if [ "$DB_OK" = false ]; then
+    echo "[FEHLER] Anmeldung als root an der MariaDB fehlgeschlagen."
+    echo "Meldung der MariaDB: ${DB_ERROR}"
+    if [ -f "$ENV_FILE" ] && grep -q $'\r' "$ENV_FILE"; then
+        echo "Hinweis: Die .env enthält Windows-Zeilenenden (CR). Abhilfe: sed -i 's/\r$//' \"$ENV_FILE\""
+    fi
     exit 1
 fi
 
@@ -159,7 +194,7 @@ if [ "$ALL_DBS" = true ]; then
     mkdir -p "$OUT_DIR"
 
     # Werte an die einzelnen Aufrufe weitergeben (SVWS_ADMIN_PW darf leer sein)
-    export SERVERNAME APP_PORT MARIADB_ROOT_PASSWORD SVWS_ADMIN SVWS_ADMIN_PW
+    export SERVERNAME APP_PORT MARIADB_ROOT_PASSWORD MARIADB_PORT SVWS_ADMIN SVWS_ADMIN_PW
     NP_ARGS=()
     [ -n "$TESTDB_ADMIN_PASSWORD" ] && NP_ARGS=(-np "$TESTDB_ADMIN_PASSWORD")
 

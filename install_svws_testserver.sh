@@ -160,9 +160,12 @@ else
     exit 1
 fi
 
-# SVWS-Tools derselben Version installieren (install_tools.sh neben diesem Skript)
+# SVWS-Tools derselben Version installieren (install_tools.sh neben diesem Skript).
+# Mit SKIP_TOOLS=1 übernimmt das aufrufende Skript die Tools (z. B. install_all_in_one.sh).
 TOOLS_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/install_tools.sh"
-if [ -f "$TOOLS_SCRIPT" ]; then
+if [ "${SKIP_TOOLS:-}" = "1" ]; then
+  echo "SVWS-Tools werden vom aufrufenden Skript installiert."
+elif [ -f "$TOOLS_SCRIPT" ]; then
   if ! bash "$TOOLS_SCRIPT" -v "$SVWSVERSION"; then
     echo "Hinweis: Die SVWS-Tools ${SVWSVERSION} konnten nicht installiert werden, der SVWS-Server läuft trotzdem."
   fi

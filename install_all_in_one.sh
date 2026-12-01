@@ -35,16 +35,16 @@ Verwendung: bash $(basename "$0") -v <Version> [-p <Passwort>] [-d <Domain>] [-a
 
 Installiert einen All-in-one-Testserver aus den veröffentlichten Releases:
   1. SVWS-Server mit dem Linux-Installer   (install_svws_testserver.sh)
-     inkl. SVWS-Tools derselben Version     (install_tools.sh)
   2. WeNoM unter Apache2, Port 443          (install_wenom_testserver.sh)
   3. WebLuPO unter nginx, Port 80           (install_weblupo_testserver.sh)
-  4. Testdatenbanken aus SVWS-NRW/SVWS-TestSqlites importieren
+  4. SVWS-Tools derselben Version nach /opt/app/svws/tools
+  5. Testdatenbanken aus SVWS-NRW/SVWS-TestSqlites importieren
                                             (create_svws_testdbs.sh)
-  5. Benutzerkennwörter in allen Testdatenbanken setzen
+  6. Benutzerkennwörter in allen Testdatenbanken setzen
                                             (generate_svws_userpasswords.sh)
-  6. Übersichtsseite http://<Adresse>/ mit Links zu SVWS-Server, WeNoM,
+  7. Übersichtsseite http://<Adresse>/ mit Links zu SVWS-Server, WeNoM,
      WebLuPO und SVWS-Tools
-  7. Geschützter Testzugang http://<Adresse>/Testzugang/ (nur mit -a)
+  8. Geschützter Testzugang http://<Adresse>/Testzugang/ (nur mit -a)
 
 Optionen:
   -v  Version des SVWS-Servers und der SVWS-Tools, z. B. 1.5.1 (Pflicht)
@@ -96,7 +96,7 @@ fi
 # install_svws_testserver.sh die .env für den Linux-Installer ab
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-for s in install_svws_testserver.sh install_tools.sh install_wenom_testserver.sh install_weblupo_testserver.sh \
+for s in install_svws_testserver.sh install_wenom_testserver.sh install_weblupo_testserver.sh \
          create_svws_testdbs.sh generate_svws_userpasswords.sh; do
     if [ ! -f "${SCRIPT_DIR}/${s}" ]; then
         echo "Fehler: ${s} wurde in ${SCRIPT_DIR} nicht gefunden."
@@ -122,14 +122,14 @@ echo "Installiere All-in-one-Testserver mit Version ${SVWSVERSION} für ${SERVER
 
 #############################################
 # 1. SVWS-Server mit dem Linux-Installer installieren
-#    (install_svws_testserver.sh installiert danach auch die SVWS-Tools)
+#    (die SVWS-Tools folgen in Schritt 4, daher SKIP_TOOLS=1)
 #############################################
 # Im Skriptordner ausführen: dort entstehen die .env und die Downloads des Installers
 # -p nur durchreichen, wenn es angegeben wurde
 SVWS_ARGS=(-v "$SVWSVERSION")
 [ -n "$MARIADB_ROOT_PASSWORD" ] && SVWS_ARGS+=(-p "$MARIADB_ROOT_PASSWORD")
 echo "Starte install_svws_testserver.sh..."
-if ! ( cd "$SCRIPT_DIR" && bash ./install_svws_testserver.sh "${SVWS_ARGS[@]}" ); then
+if ! ( cd "$SCRIPT_DIR" && SKIP_TOOLS=1 bash ./install_svws_testserver.sh "${SVWS_ARGS[@]}" ); then
     echo "Fehler: install_svws_testserver.sh wurde mit einem Fehler beendet."
     exit 1
 fi
@@ -156,7 +156,58 @@ if ! bash "${SCRIPT_DIR}/install_weblupo_testserver.sh" -v "$SVWSVERSION"; then
 fi
 
 #############################################
-# 4. Testdatenbanken importieren
+# 4. SVWS-Tools installieren
+#############################################
+SVWS_APP_PATH="/opt/app/svws"
+# Der Linux-Installer legt die svwsconfig.json im Programmverzeichnis ab
+SVWS_CONFIG="${SVWS_APP_PATH}/svwsconfig.json"
+
+# Setzt einen Eintrag in der svwsconfig.json - auch wenn er dort noch fehlt.
+# Arbeitet mit jq (sauberes JSON), Besitzer und Rechte der Datei bleiben erhalten.
+#   set_svws_config <Schlüssel> <Wert als Text>
+set_svws_config() {
+    local key="$1" value="$2" tmp
+    if [ ! -f "$SVWS_CONFIG" ]; then
+        echo "Fehler: ${SVWS_CONFIG} nicht gefunden."
+        return 1
+    fi
+    tmp=$(mktemp)
+    if jq --arg k "$key" --arg v "$value" '.[$k] = $v' "$SVWS_CONFIG" > "$tmp"; then
+        cat "$tmp" > "$SVWS_CONFIG"
+        rm -f "$tmp"
+        echo "${SVWS_CONFIG}: \"${key}\" : \"${value}\""
+    else
+        rm -f "$tmp"
+        echo "Fehler: ${SVWS_CONFIG} konnte nicht gelesen werden (kein gültiges JSON?)."
+        return 1
+    fi
+}
+
+TOOLS_DIR="${SVWS_APP_PATH}/tools"
+TOOLS_URL="https://github.com/SVWS-NRW/SVWS-Tools/releases/download/v${SVWSVERSION}/svws-tools-${SVWSVERSION}.zip"
+
+echo "Installiere SVWS-Tools ${SVWSVERSION} nach ${TOOLS_DIR}..."
+TMPZIP=$(mktemp --suffix=.zip)
+if ! wget -q -O "$TMPZIP" "$TOOLS_URL"; then
+    rm -f "$TMPZIP"
+    echo "Fehler: SVWS-Tools ${SVWSVERSION} konnten nicht geladen werden (gibt es dieses Release?)."
+    exit 1
+fi
+
+# ZIP unverändert in den Tools-Ordner entpacken (vorhandene Dateien werden überschrieben)
+mkdir -p "$TOOLS_DIR"
+unzip -q -o "$TMPZIP" -d "$TOOLS_DIR"
+rm -f "$TMPZIP"
+chown -R --reference="$SVWS_APP_PATH" "$TOOLS_DIR"
+
+# SVWS-Server auf die Tools hinweisen (AppsPath) und neu starten
+if ! set_svws_config "AppsPath" "$TOOLS_DIR"; then
+    exit 1
+fi
+systemctl restart svws
+
+#############################################
+# 5. Testdatenbanken importieren
 #############################################
 ENV_FILE="${SCRIPT_DIR}/.env"
 
@@ -192,7 +243,7 @@ if ! ( cd "$SCRIPT_DIR" \
 fi
 
 #############################################
-# 5. Benutzerkennwörter in allen Testdatenbanken setzen
+# 6. Benutzerkennwörter in allen Testdatenbanken setzen
 #############################################
 # Ein gemeinsames neues Admin-Kennwort (12 bis 16 Zeichen) für alle Datenbanken
 ADMIN_PW_LENGTH=$(( 12 + RANDOM % 5 ))
@@ -208,7 +259,7 @@ PASSWORD_DIR="${SCRIPT_DIR}/Kennwoerter"
 mkdir -p "$PASSWORD_DIR"
 chmod 700 "$PASSWORD_DIR"
 
-# Datenbanken = die in Schritt 4 importierten SQLite-Dateien
+# Datenbanken = die in Schritt 5 importierten SQLite-Dateien
 shopt -s nullglob
 TESTDB_FILES=( "${SCRIPT_DIR}/SVWS-TestSqlites"/*.sqlite )
 FAILED_DBS=()
@@ -233,7 +284,7 @@ if [ ${#FAILED_DBS[@]} -gt 0 ]; then
 fi
 
 #############################################
-# 6. Übersichtsseite /var/www/html/index.html erzeugen
+# 7. Übersichtsseite /var/www/html/index.html erzeugen
 #############################################
 INDEX_FILE="/var/www/html/index.html"
 INSTALL_DATE=$(date '+%Y-%m-%d %H:%M')
@@ -326,7 +377,7 @@ fi
 rm -f /var/www/html/index.nginx-debian.html
 
 #############################################
-# 7. Geschützten Testzugang /var/www/html/Testzugang einrichten (nur mit -a)
+# 8. Geschützten Testzugang /var/www/html/Testzugang einrichten (nur mit -a)
 #############################################
 # Der Ordner enthält Kennwörter und wird per nginx mit Benutzer/Passwort
 # geschützt (Basic Auth). Die Verschlüsselung übernimmt der vorgeschaltete
@@ -478,7 +529,7 @@ fi
 echo "------------------------------------------------"
 echo "Installation abgeschlossen (Version ${SVWSVERSION})."
 if [ "$PW_GIVEN" = false ]; then
-    # Von install_svws_testserver.sh erzeugt - in Schritt 4 aus der .env gelesen
+    # Von install_svws_testserver.sh erzeugt - in Schritt 5 aus der .env gelesen
     echo "WICHTIG: Das generierte MariaDB-Root-Passwort lautet: $MARIADB_ROOT_PASSWORD"
 fi
 echo "MariaDB-Root-Passwort gespeichert in: ${SCRIPT_DIR}/.env"
