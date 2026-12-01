@@ -221,12 +221,28 @@ shopt -s nullglob
 echo "Baue den SVWS-Server (Branch: $BRANCH) in ${SVWS_DIR}..."
 
 # --- Sprache und Zeitzone ---
-sed -i '/^# de_DE.UTF-8 UTF-8/s/^# //' /etc/locale.gen
-locale-gen
+# Sprache: de_DE.UTF-8 prüfen und bei Bedarf einrichten
+if ! locale -a 2>/dev/null | grep -qi '^de_DE\.utf-\?8$'; then
+    echo "de_DE.UTF-8 fehlt, wird eingerichtet..."
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y locales
+    sed -i '/^# *de_DE.UTF-8 UTF-8/s/^# *//' /etc/locale.gen
+    grep -q '^de_DE.UTF-8 UTF-8' /etc/locale.gen || echo 'de_DE.UTF-8 UTF-8' >> /etc/locale.gen
+    locale-gen
+fi
 update-locale LANG=de_DE.UTF-8
 export LANG=de_DE.UTF-8
 export LC_ALL=de_DE.UTF-8
-timedatectl set-timezone Europe/Berlin
+
+# Zeitzone: Europe/Berlin prüfen und bei Bedarf setzen
+if [ "$(cat /etc/timezone 2>/dev/null)" != "Europe/Berlin" ] || \
+   [ "$(readlink -f /etc/localtime)" != "/usr/share/zoneinfo/Europe/Berlin" ]; then
+    echo "Setze Zeitzone auf Europe/Berlin..."
+    [ -f /usr/share/zoneinfo/Europe/Berlin ] || DEBIAN_FRONTEND=noninteractive apt-get install -y tzdata
+    # timedatectl braucht systemd; ohne (z. B. in manchen Containern) direkt setzen
+    timedatectl set-timezone Europe/Berlin 2>/dev/null || ln -sf /usr/share/zoneinfo/Europe/Berlin /etc/localtime
+    echo "Europe/Berlin" > /etc/timezone
+fi
 
 # --- Pakete und Java (Adoptium) ---
 apt update && apt upgrade -y
