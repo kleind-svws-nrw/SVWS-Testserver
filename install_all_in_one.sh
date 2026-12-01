@@ -32,6 +32,7 @@
 usage() {
     cat <<EOF
 Verwendung: bash $(basename "$0") -v <Version> [-p <Passwort>] [-d <Domain>] [-a <Passwort>]
+                                 [-sv <SchILD-Version>] [-sm]
 
 Installiert einen All-in-one-Testserver aus den veröffentlichten Releases:
   1. SVWS-Server mit dem Linux-Installer   (install_svws_testserver.sh)
@@ -44,7 +45,10 @@ Installiert einen All-in-one-Testserver aus den veröffentlichten Releases:
                                             (generate_svws_userpasswords.sh)
   7. Übersichtsseite http://<Adresse>/ mit Links zu SVWS-Server, WeNoM,
      WebLuPO und SVWS-Tools
-  8. Geschützter Testzugang http://<Adresse>/Testzugang/ (nur mit -a)
+  8. Samba-Freigaben (nur mit -sv): \\\\<Adresse>\\Schild3 mit dem SchILD3-Setup
+     (nur lesen) und \\\\<Adresse>\\SVWS-Arbeitsverzeichnis (lesen und schreiben)
+  9. Geschützter Testzugang http://<Adresse>/Testzugang/ (nur mit -a),
+     mit -sv auch mit den Samba-Freigaben
 
 Optionen:
   -v  Version des SVWS-Servers und der SVWS-Tools, z. B. 1.5.1 (Pflicht)
@@ -54,10 +58,20 @@ Optionen:
       (optional, sonst wird die IP-Adresse des Servers verwendet)
   -a  Passwort für den geschützten Bereich /Testzugang (Benutzer svwsadmin)
       mit den Kennwortlisten (optional, ohne -a wird kein Testzugang angelegt)
+  -sv Version von SchILD3, z. B. 3.6.1 (optional). Nur dann wird Samba
+      installiert, das Setup nach /srv/Schild3 geladen und entpackt und
+      /srv/SVWS-Arbeitsverzeichnis angelegt. Beide Ordner werden freigegeben,
+      Benutzer svwsadmin, Passwort aus -a (sonst erzeugt)
+  -sm Schulungsmodus (Schulungsserver): Alle Passwörter werden auf das Passwort
+      aus -p gesetzt (Pflicht, mindestens 6 Zeichen) - MariaDB-Root, Keystore,
+      Schema-Benutzer, Admin und alle übrigen Benutzer der Testdatenbanken,
+      Testzugang und Samba. Der Testzugang wird dabei immer angelegt, -a entfällt.
   -h  Diese Hilfe anzeigen (auch -help oder --help)
 
 Beispiel:
   bash $(basename "$0") -v 1.5.1 -p geheim
+  bash $(basename "$0") -v 1.5.1 -a Testzugang -sv 3.6.1
+  bash $(basename "$0") -v 1.5.1 -sm -p Schulung2026 -sv 3.6.1
 EOF
     exit "${1:-1}"
 }
@@ -73,9 +87,24 @@ SVWSVERSION=""
 MARIADB_ROOT_PASSWORD=""
 DOMAIN=""
 ACCESS_PASSWORD=""
+SCHILDVERSION=""
+TRAINING_MODE=false
 
-while getopts "v:p:d:a:" opt; do
+# -sv und -sm bestehen aus zwei Buchstaben: für getopts in -s bzw. -m umschreiben
+ARGS=()
+for arg in "$@"; do
+    case "$arg" in
+        -sv) arg="-s" ;;
+        -sm) arg="-m" ;;
+    esac
+    ARGS+=("$arg")
+done
+set -- "${ARGS[@]}"
+
+while getopts "v:p:d:a:s:m" opt; do
     case $opt in
+        m) TRAINING_MODE=true ;;
+        s) SCHILDVERSION="${OPTARG#v}" ;;
         d) DOMAIN="$OPTARG" ;;
         a) ACCESS_PASSWORD="$OPTARG" ;;
         v) SVWSVERSION="${OPTARG#v}" ;;
@@ -87,6 +116,29 @@ done
 if [ -z "$SVWSVERSION" ]; then
     echo "Fehler: Die Version (-v) muss angegeben werden."
     usage
+fi
+
+if [ -n "$SCHILDVERSION" ] && [[ ! "$SCHILDVERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+    echo "Fehler: Ungültige SchILD-Version '${SCHILDVERSION}' (Beispiel: 3.6.1)."
+    usage
+fi
+
+# Schulungsmodus: ein Passwort für alles, daher ist -p Pflicht
+if [ "$TRAINING_MODE" = true ]; then
+    if [ -z "$MARIADB_ROOT_PASSWORD" ]; then
+        echo "Fehler: Im Schulungsmodus (-sm) muss das Passwort mit -p angegeben werden."
+        usage
+    fi
+    # Der Keystore des SVWS-Servers verlangt mindestens 6 Zeichen
+    if [ ${#MARIADB_ROOT_PASSWORD} -lt 6 ]; then
+        echo "Fehler: Das Passwort aus -p muss mindestens 6 Zeichen lang sein."
+        exit 1
+    fi
+    if [ -n "$ACCESS_PASSWORD" ] && [ "$ACCESS_PASSWORD" != "$MARIADB_ROOT_PASSWORD" ]; then
+        echo "Hinweis: Im Schulungsmodus wird -a nicht verwendet, der Testzugang erhält das Passwort aus -p."
+    fi
+    TRAINING_PASSWORD="$MARIADB_ROOT_PASSWORD"
+    ACCESS_PASSWORD="$TRAINING_PASSWORD"
 fi
 
 # Merken, ob das Passwort mit -p angegeben wurde (sonst erzeugt es install_svws_testserver.sh)
@@ -119,6 +171,7 @@ SERVER_IP=$(hostname -I | awk '{print $1}')
 SERVER_HOST="${DOMAIN:-$SERVER_IP}"
 
 echo "Installiere All-in-one-Testserver mit Version ${SVWSVERSION} für ${SERVER_HOST}..."
+[ "$TRAINING_MODE" = true ] && echo "Schulungsmodus: Alle Passwörter werden auf das Passwort aus -p gesetzt."
 
 #############################################
 # 1. SVWS-Server mit dem Linux-Installer installieren
@@ -215,9 +268,13 @@ ENV_FILE="${SCRIPT_DIR}/.env"
 # (dort steht es auch, wenn es erzeugt wurde)
 MARIADB_ROOT_PASSWORD=$(grep -E '^MARIADB_ROOT_PASSWORD=' "$ENV_FILE" | tail -n 1 | cut -d '=' -f2-)
 
-# Eigenes Zufallspasswort für den Schema-Benutzer
+# Passwort für den Schema-Benutzer: im Schulungsmodus aus -p, sonst zufällig
 SCHEMA_USER="svwsadmin"
-SCHEMA_PASSWORD=$(head /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 16)
+if [ "$TRAINING_MODE" = true ]; then
+    SCHEMA_PASSWORD="$TRAINING_PASSWORD"
+else
+    SCHEMA_PASSWORD=$(head /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 16)
+fi
 
 # Schema-Zugang in die .env schreiben (für ein späteres Update)
 grep -v -E '^TESTDB_SCHEMA_(USER|PASSWORD)=' "$ENV_FILE" > "${ENV_FILE}.tmp" || true
@@ -245,9 +302,17 @@ fi
 #############################################
 # 6. Benutzerkennwörter in allen Testdatenbanken setzen
 #############################################
-# Ein gemeinsames neues Admin-Kennwort (12 bis 16 Zeichen) für alle Datenbanken
-ADMIN_PW_LENGTH=$(( 12 + RANDOM % 5 ))
-TESTDB_ADMIN_PASSWORD=$(head /dev/urandom | tr -dc 'A-Za-z0-9' | head -c "$ADMIN_PW_LENGTH")
+# Ein gemeinsames neues Admin-Kennwort für alle Datenbanken:
+# im Schulungsmodus aus -p, sonst zufällig mit 12 bis 16 Zeichen
+if [ "$TRAINING_MODE" = true ]; then
+    TESTDB_ADMIN_PASSWORD="$TRAINING_PASSWORD"
+    # Alle übrigen Benutzer (z. B. Lehrkräfte) erhalten dasselbe Kennwort
+    USER_PASSWORD="$TRAINING_PASSWORD"
+else
+    ADMIN_PW_LENGTH=$(( 12 + RANDOM % 5 ))
+    TESTDB_ADMIN_PASSWORD=$(head /dev/urandom | tr -dc 'A-Za-z0-9' | head -c "$ADMIN_PW_LENGTH")
+    USER_PASSWORD=""
+fi
 
 # Admin-Kennwort in die .env schreiben (vorhandenen Eintrag ersetzen)
 grep -v '^TESTDB_ADMIN_PASSWORD=' "$ENV_FILE" > "${ENV_FILE}.tmp" || true
@@ -272,6 +337,7 @@ for db_file in "${TESTDB_FILES[@]}"; do
          MARIADB_ROOT_PASSWORD="$MARIADB_ROOT_PASSWORD" \
          SVWS_ADMIN="Admin" \
          SVWS_ADMIN_PW="" \
+         USER_PASSWORD="$USER_PASSWORD" \
          OUTPUT_FILE="${PASSWORD_DIR}/Kennwoerter_${DB_NAME}.txt" \
          bash "${SCRIPT_DIR}/generate_svws_userpasswords.sh" -np "$TESTDB_ADMIN_PASSWORD"; then
         FAILED_DBS+=("$DB_NAME")
@@ -377,7 +443,102 @@ fi
 rm -f /var/www/html/index.nginx-debian.html
 
 #############################################
-# 8. Geschützten Testzugang /var/www/html/Testzugang einrichten (nur mit -a)
+# 8. Samba-Freigaben Schild3 und SVWS-Arbeitsverzeichnis (nur mit -sv)
+#############################################
+if [ -n "$SCHILDVERSION" ]; then
+    SCHILD_DIR="/srv/Schild3"
+    SCHILD_ZIP="Setup_SchILD3_v${SCHILDVERSION}.zip"
+    SCHILD_URL="https://github.com/SVWS-NRW/Schild-NRW-3/releases/download/v${SCHILDVERSION}/${SCHILD_ZIP}"
+    SAMBA_USER="svwsadmin"
+    WORK_DIR="/srv/SVWS-Arbeitsverzeichnis"
+
+    echo "Installiere Samba..."
+    DEBIAN_FRONTEND=noninteractive apt-get install -y samba
+
+    # Setup laden (ZIP bleibt erhalten) und im selben Ordner entpacken
+    mkdir -p "$SCHILD_DIR"
+    echo "Lade SchILD3 ${SCHILDVERSION} nach ${SCHILD_DIR}..."
+    if ! wget -q -O "${SCHILD_DIR}/${SCHILD_ZIP}.tmp" "$SCHILD_URL"; then
+        rm -f "${SCHILD_DIR}/${SCHILD_ZIP}.tmp"
+        echo "Fehler: SchILD3 ${SCHILDVERSION} konnte nicht geladen werden (gibt es dieses Release?)."
+        echo "URL: ${SCHILD_URL}"
+        exit 1
+    fi
+    mv "${SCHILD_DIR}/${SCHILD_ZIP}.tmp" "${SCHILD_DIR}/${SCHILD_ZIP}"
+    unzip -q -o "${SCHILD_DIR}/${SCHILD_ZIP}" -d "$SCHILD_DIR"
+    chown -R root:root "$SCHILD_DIR"
+    chmod -R a+rX "$SCHILD_DIR"
+
+    # Samba-Benutzer: Passwort aus -a, sonst ein neues (12 bis 16 Zeichen)
+    if [ -n "$ACCESS_PASSWORD" ]; then
+        SAMBA_PASSWORD="$ACCESS_PASSWORD"
+    else
+        SAMBA_PASSWORD=$(head /dev/urandom | tr -dc 'A-Za-z0-9' | head -c $(( 12 + RANDOM % 5 )))
+    fi
+    # Systembenutzer ohne Anmeldung und ohne Home-Verzeichnis (nur für Samba)
+    id "$SAMBA_USER" &>/dev/null || useradd -M -s /usr/sbin/nologin "$SAMBA_USER"
+    printf '%s\n%s\n' "$SAMBA_PASSWORD" "$SAMBA_PASSWORD" | smbpasswd -s -a "$SAMBA_USER"
+    smbpasswd -e "$SAMBA_USER"
+
+    # SVWS-Arbeitsverzeichnis: gehört dem Samba-Benutzer, nur er darf lesen und schreiben
+    mkdir -p "$WORK_DIR"
+    chown "$SAMBA_USER":"$SAMBA_USER" "$WORK_DIR"
+    chmod 770 "$WORK_DIR"
+
+    # Zugang in die .env schreiben (vorhandene Einträge ersetzen)
+    grep -v -E '^SAMBA_(USER|PASSWORD)=' "$ENV_FILE" > "${ENV_FILE}.tmp" || true
+    echo "SAMBA_USER=${SAMBA_USER}" >> "${ENV_FILE}.tmp"
+    echo "SAMBA_PASSWORD=${SAMBA_PASSWORD}" >> "${ENV_FILE}.tmp"
+    mv "${ENV_FILE}.tmp" "$ENV_FILE"
+    chmod 600 "$ENV_FILE"
+
+    # Freigaben nur einmal anlegen, jeweils nur für den Samba-Benutzer
+    # (kein Gastzugang: Windows 10/11 blockiert Gastzugriffe auf SMB-Freigaben)
+    # [Schild3]: nur lesend
+    SMB_CONF="/etc/samba/smb.conf"
+    if ! grep -q '^\[Schild3\]' "$SMB_CONF"; then
+        cat >> "$SMB_CONF" <<EOF
+
+[Schild3]
+    comment = SchILD3-Setup
+    path = ${SCHILD_DIR}
+    browseable = yes
+    read only = yes
+    guest ok = no
+    valid users = ${SAMBA_USER}
+EOF
+    fi
+
+    # [SVWS-Arbeitsverzeichnis]: lesend und schreibend
+    if ! grep -q '^\[SVWS-Arbeitsverzeichnis\]' "$SMB_CONF"; then
+        cat >> "$SMB_CONF" <<EOF
+
+[SVWS-Arbeitsverzeichnis]
+    comment = SVWS-Arbeitsverzeichnis
+    path = ${WORK_DIR}
+    browseable = yes
+    read only = no
+    guest ok = no
+    valid users = ${SAMBA_USER}
+    force user = ${SAMBA_USER}
+    create mask = 0660
+    directory mask = 0770
+EOF
+    fi
+
+    if testparm -s "$SMB_CONF" > /dev/null 2>&1; then
+        systemctl enable --now smbd
+        systemctl restart smbd
+        echo "SchILD3 ${SCHILDVERSION} bereitgestellt: \\\\${SERVER_HOST}\\Schild3"
+        echo "Arbeitsverzeichnis bereitgestellt:   \\\\${SERVER_HOST}\\SVWS-Arbeitsverzeichnis"
+    else
+        echo "Fehler: Die Samba-Konfiguration ${SMB_CONF} ist fehlerhaft (testparm)."
+        exit 1
+    fi
+fi
+
+#############################################
+# 9. Geschützten Testzugang /var/www/html/Testzugang einrichten (nur mit -a)
 #############################################
 # Der Ordner enthält Kennwörter und wird per nginx mit Benutzer/Passwort
 # geschützt (Basic Auth). Die Verschlüsselung übernimmt der vorgeschaltete
@@ -435,6 +596,37 @@ done < <(find "$TESTZUGANG_DIR" -maxdepth 1 -type f -name '*.txt' -printf '%f\n'
                       {rest=rest $0 "\n"}
                       END{if(m!="")print m; if(w!="")print w; printf "%s", rest}')
 
+# Abschnitt mit den Samba-Freigaben (nur mit -sv)
+SAMBA_SECTION=""
+if [ -n "$SCHILDVERSION" ]; then
+    SAMBA_SECTION="
+    <section>
+        <table class=\"w3-table w3-bordered w3-hoverable\">
+            <thead>
+                <tr class=\"w3-light-grey\">
+                    <th>Samba-Freigabe</th>
+                    <th>Adresse</th>
+                    <th>Zugriff</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>SchILD3 ${SCHILDVERSION} (Setup)</td>
+                    <td>\\\\${SERVER_HOST}\\Schild3</td>
+                    <td>nur lesen</td>
+                </tr>
+                <tr>
+                    <td>SVWS-Arbeitsverzeichnis</td>
+                    <td>\\\\${SERVER_HOST}\\SVWS-Arbeitsverzeichnis</td>
+                    <td>lesen und schreiben</td>
+                </tr>
+            </tbody>
+        </table>
+        <p>Benutzer: <b>${SAMBA_USER}</b> – Passwort: <b>${SAMBA_PASSWORD}</b></p>
+    </section>
+"
+fi
+
 cat > "${TESTZUGANG_DIR}/index.html" <<EOF
 <!DOCTYPE html>
 <html lang="de">
@@ -481,7 +673,7 @@ cat > "${TESTZUGANG_DIR}/index.html" <<EOF
 ${TESTZUGANG_ROWS}            </tbody>
         </table>
     </section>
-
+${SAMBA_SECTION}
 </main>
 </body>
 </html>
@@ -528,6 +720,10 @@ fi
 
 echo "------------------------------------------------"
 echo "Installation abgeschlossen (Version ${SVWSVERSION})."
+if [ "$TRAINING_MODE" = true ]; then
+    echo "SCHULUNGSMODUS: Alle Passwörter (MariaDB, Keystore, Schema-Benutzer, Admin und"
+    echo "alle übrigen Benutzer der Testdatenbanken, Testzugang, Samba) sind das Passwort aus -p."
+fi
 if [ "$PW_GIVEN" = false ]; then
     # Von install_svws_testserver.sh erzeugt - in Schritt 5 aus der .env gelesen
     echo "WICHTIG: Das generierte MariaDB-Root-Passwort lautet: $MARIADB_ROOT_PASSWORD"
@@ -539,6 +735,10 @@ echo "Kennwörter aller übrigen Benutzer: ${PASSWORD_DIR}/Kennwoerter_<Datenban
 echo "Übersichtsseite: http://${SERVER_HOST}/"
 if [ -n "$ACCESS_PASSWORD" ]; then
     echo "Testzugang (Kennwörter): http://${SERVER_HOST}/Testzugang/ - Benutzer ${TESTZUGANG_USER}, Passwort aus -a"
+fi
+if [ -n "$SCHILDVERSION" ]; then
+    echo "Samba-Freigaben: \\\\${SERVER_HOST}\\Schild3 (SchILD3 ${SCHILDVERSION}) und \\\\${SERVER_HOST}\\SVWS-Arbeitsverzeichnis"
+    echo "                 Benutzer ${SAMBA_USER}, Passwort: ${SAMBA_PASSWORD}"
 fi
 echo "Protokoll der Installation: $LOG_FILE"
 echo "------------------------------------------------"

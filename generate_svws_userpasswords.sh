@@ -52,11 +52,13 @@ Optionen:
        nachdem alle anderen Benutzer ein neues Kennwort erhalten haben.
        Ohne -np wird TESTDB_ADMIN_PASSWORD aus der .env neben dem Skript
        genommen; steht es dort nicht, bleibt das Kennwort von Admin unverändert.
+  -up  Einheitliches Kennwort für alle Benutzer außer Admin (z. B. für einen
+       Schulungsserver). Ohne -up erhält jeder Benutzer ein zufälliges Kennwort.
   -h   Diese Hilfe anzeigen
 
 Die Werte können auch als Umgebungsvariablen übergeben werden:
 SERVERNAME, APP_PORT, SCHEMA_NAME, MARIADB_ROOT_PASSWORD, MARIADB_PORT (Standard: 3306), SVWS_ADMIN,
-SVWS_ADMIN_PW und OUTPUT_FILE. Optionen haben Vorrang.
+SVWS_ADMIN_PW, USER_PASSWORD und OUTPUT_FILE. Optionen haben Vorrang.
 
 Beispiele:
   bash $(basename "$0")
@@ -83,7 +85,8 @@ SCHEMA_NAME="${SCHEMA_NAME:-}"
 MARIADB_ROOT_PASSWORD="${MARIADB_ROOT_PASSWORD:-}"
 SVWS_ADMIN="${SVWS_ADMIN:-Admin}"
 MARIADB_PORT="${MARIADB_PORT:-3306}"
-SVWS_ADMIN_PW="${SVWS_ADMIN_PW:-}"      # darf leer sein (z. B. Admin ohne Kennwort)
+SVWS_ADMIN_PW="${SVWS_ADMIN_PW:-}"
+USER_PASSWORD="${USER_PASSWORD:-}"      # einheitliches Kennwort für alle Benutzer (optional)      # darf leer sein (z. B. Admin ohne Kennwort)
 OUTPUT_FILE="${OUTPUT_FILE:-Kennwoerter.txt}"
 
 # Parameter auswerten (Optionen mit zwei Buchstaben, daher ohne getopts)
@@ -105,6 +108,7 @@ while [[ $# -gt 0 ]]; do
         -o)  need_value "$1" "${2:-}"; OUTPUT_FILE="$2"; OUTPUT_GIVEN=true; shift 2 ;;
         -a)  ALL_DBS=true; shift ;;
         -np) need_value "$1" "${2:-}"; TESTDB_ADMIN_PASSWORD="$2"; shift 2 ;;
+        -up) need_value "$1" "${2:-}"; USER_PASSWORD="$2";         shift 2 ;;
         *)   usage ;;
     esac
 done
@@ -194,7 +198,7 @@ if [ "$ALL_DBS" = true ]; then
     mkdir -p "$OUT_DIR"
 
     # Werte an die einzelnen Aufrufe weitergeben (SVWS_ADMIN_PW darf leer sein)
-    export SERVERNAME APP_PORT MARIADB_ROOT_PASSWORD MARIADB_PORT SVWS_ADMIN SVWS_ADMIN_PW
+    export SERVERNAME APP_PORT MARIADB_ROOT_PASSWORD MARIADB_PORT SVWS_ADMIN SVWS_ADMIN_PW USER_PASSWORD
     NP_ARGS=()
     [ -n "$TESTDB_ADMIN_PASSWORD" ] && NP_ARGS=(-np "$TESTDB_ADMIN_PASSWORD")
 
@@ -260,25 +264,23 @@ echo "$USERS" | while read -r ID USERNAME; do
     # leere Zeile (keine Benutzer gefunden) überspringen
     [ -z "$ID" ] && continue
 
-    # Passwort generieren (12 Zeichen, Alphanumerisch)
-    PASSWORD=$(openssl rand -base64 12)
+    # Kennwort: einheitlich aus -up (Schulungsserver), sonst zufällig (12 Zeichen)
+    if [ -n "$USER_PASSWORD" ]; then
+        PASSWORD="$USER_PASSWORD"
+    else
+        PASSWORD=$(openssl rand -base64 12)
+    fi
 
-    # 3) In Datei schreiben
+    # In Datei schreiben
     echo "User: $USERNAME | Passwort: $PASSWORD" >> "$OUTPUT_FILE"
 
-
-# Curl-Befehl zum Passwort setzen
-CURL_COMMAND="curl --user \"${SVWS_ADMIN}:${SVWS_ADMIN_PW}\" -k -s -o /dev/null -w \"%{http_code}\" -X POST \
-      \"https://${SERVERNAME}:${APP_PORT}/db/${SCHEMA_NAME}/benutzer/${ID}/password\" \
-      -H \"accept: */*\" \
-      -H 'Content-Type: application/json' \
-      -d \"\\\"${PASSWORD}\\\"\""
-
-# Optional: Den Befehl auf der Konsole anzeigen
-#echo "Führe aus: $CURL_COMMAND"
-
-# Passwort setzen
-HTTP_CODE=$(eval $CURL_COMMAND)
+    # Kennwort als JSON-String übergeben (Anführungszeichen und Backslashes maskieren)
+    JSON_USER_PW=$(printf '%s' "$PASSWORD" | sed 's/\\/\\\\/g; s/"/\\"/g')
+    HTTP_CODE=$(curl --user "${SVWS_ADMIN}:${SVWS_ADMIN_PW}" -k -s -o /dev/null -w "%{http_code}" -X POST \
+        "https://${SERVERNAME}:${APP_PORT}/db/${SCHEMA_NAME}/benutzer/${ID}/password" \
+        -H "accept: */*" \
+        -H "Content-Type: application/json" \
+        -d "\"${JSON_USER_PW}\"")
 
     if [[ "$HTTP_CODE" =~ ^20[0-4]$ ]]; then
         echo -e "[OK] ID ${ID} ($USERNAME): Password erfolgreich gesetzt (Status: $HTTP_CODE).\n"

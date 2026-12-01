@@ -31,7 +31,7 @@
 # --- Hilfe ---
 usage() {
     cat <<EOF
-Verwendung: bash $(basename "$0") -v <Version>
+Verwendung: bash $(basename "$0") -v <Version> [-sm]
 
 Aktualisiert einen mit install_all_in_one.sh eingerichteten Testserver auf
 die angegebene Release-Version:
@@ -53,10 +53,15 @@ ACHTUNG: Alle Datenbanken und alle WeNoM-Daten werden gelöscht!
 
 Optionen:
   -v  Release-Version des SVWS-Servers, z. B. 1.5.1 (Pflicht)
+  -sm Schulungsmodus: Alle Benutzer der Testdatenbanken (auch die Lehrkräfte)
+      erhalten wieder das gemeinsame Passwort. Es wird aus der .env gelesen
+      (TESTDB_ADMIN_PASSWORD, bei der Installation mit -sm = Passwort aus -p).
+      Ohne -sm erhalten alle Benutzer außer Admin zufällige Kennwörter.
   -h  Diese Hilfe anzeigen (auch -help oder --help)
 
-Beispiel:
+Beispiele:
   bash $(basename "$0") -v 1.5.1
+  bash $(basename "$0") -v 1.5.1 -sm     # Schulungsserver
 EOF
     exit "${1:-1}"
 }
@@ -68,9 +73,20 @@ for arg in "$@"; do
 done
 
 SVWSVERSION=""
-while getopts "v:" opt; do
+TRAINING_MODE=false
+
+# -sm besteht aus zwei Buchstaben: für getopts in -m umschreiben
+ARGS=()
+for arg in "$@"; do
+    [ "$arg" = "-sm" ] && arg="-m"
+    ARGS+=("$arg")
+done
+set -- "${ARGS[@]}"
+
+while getopts "v:m" opt; do
     case $opt in
         v) SVWSVERSION="${OPTARG#v}" ;;
+        m) TRAINING_MODE=true ;;
         *) usage ;;
     esac
 done
@@ -125,6 +141,19 @@ for key in MARIADB_ROOT_PASSWORD TESTDB_ADMIN_PASSWORD TESTDB_SCHEMA_PASSWORD; d
         exit 1
     fi
 done
+
+# Schulungsmodus: alle übrigen Benutzer erhalten das gemeinsame Passwort,
+# sonst zufällige Kennwörter
+if [ "$TRAINING_MODE" = true ]; then
+    USER_PASSWORD="$TESTDB_ADMIN_PASSWORD"
+    if [ "$MARIADB_ROOT_PASSWORD" != "$TESTDB_ADMIN_PASSWORD" ]; then
+        echo "Hinweis: In der .env unterscheiden sich MARIADB_ROOT_PASSWORD und TESTDB_ADMIN_PASSWORD."
+        echo "Der Server wurde offenbar nicht mit -sm installiert. Alle Benutzer erhalten"
+        echo "trotzdem das Admin-Kennwort aus TESTDB_ADMIN_PASSWORD."
+    fi
+else
+    USER_PASSWORD=""
+fi
 
 # --- Gesamte Ausgabe zusätzlich in eine Logdatei schreiben ---
 LOG_DIR="${SCRIPT_DIR}/log"
@@ -292,6 +321,7 @@ for db_file in "${SCRIPT_DIR}/SVWS-TestSqlites"/*.sqlite; do
          MARIADB_ROOT_PASSWORD="$MARIADB_ROOT_PASSWORD" \
          SVWS_ADMIN="Admin" \
          SVWS_ADMIN_PW="" \
+         USER_PASSWORD="$USER_PASSWORD" \
          OUTPUT_FILE="${PASSWORD_DIR}/Kennwoerter_${DB_NAME}.txt" \
          bash "${SCRIPT_DIR}/generate_svws_userpasswords.sh" -np "$TESTDB_ADMIN_PASSWORD"; then
         FAILED_DBS+=("$DB_NAME")
@@ -340,6 +370,9 @@ fi
 
 echo "------------------------------------------------"
 echo "Update auf Version ${SVWSVERSION} abgeschlossen."
+if [ "$TRAINING_MODE" = true ]; then
+    echo "SCHULUNGSMODUS: Admin und alle übrigen Benutzer der Testdatenbanken haben das gemeinsame Passwort."
+fi
 echo "SVWS-Benutzer 'Admin' in allen Testdatenbanken, Passwort: $TESTDB_ADMIN_PASSWORD"
 echo "Protokoll des Updates: $LOG_FILE"
 echo "------------------------------------------------"

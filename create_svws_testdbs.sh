@@ -105,7 +105,27 @@ done
 # Prüfen, ob es den Schema-Benutzer in MariaDB schon gibt
 USER_EXISTS=false
 if command -v mariadb &> /dev/null; then
-    USER_COUNT=$(MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mariadb -u root -N -B \
+    # --- Verbindung zur MariaDB ermitteln ---
+    # Erst über den Unix-Socket, sonst per TCP über 127.0.0.1 (z. B. MariaDB im
+    # Docker-Container mit Portweiterleitung 3306:3306 - dort gibt es keinen Socket)
+    MARIADB_PORT="${MARIADB_PORT:-3306}"
+    MARIADB_CONN=()
+    MARIADB_OK=false
+    if MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mariadb -u root -e "SELECT 1;" > /dev/null 2>&1; then
+        MARIADB_OK=true
+    elif timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/${MARIADB_PORT}" 2>/dev/null; then
+        MARIADB_CONN=(-h 127.0.0.1 -P "$MARIADB_PORT" --protocol=TCP)
+        if MARIADB_ERROR=$(MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mariadb "${MARIADB_CONN[@]}" -u root -e "SELECT 1;" 2>&1 >/dev/null); then
+            MARIADB_OK=true
+            echo "Hinweis: Anmeldung per Socket nicht möglich, verbinde per TCP (127.0.0.1:${MARIADB_PORT})."
+        fi
+    else
+        MARIADB_PORT_CLOSED=true
+    fi
+    if [ "${MARIADB_PORT_CLOSED:-false}" = true ]; then
+        echo "Hinweis: Weder Socket noch Port ${MARIADB_PORT} der MariaDB sind erreichbar."
+    fi
+    USER_COUNT=$(MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mariadb "${MARIADB_CONN[@]}" -u root -N -B \
         -e "SELECT COUNT(*) FROM mysql.user WHERE User='${USERNAME//\'/\'\'}';" 2>/dev/null || echo "")
     if [ -z "$USER_COUNT" ]; then
         echo "Hinweis: Die Benutzer in MariaDB konnten nicht geprüft werden."

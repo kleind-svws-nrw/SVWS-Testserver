@@ -67,6 +67,7 @@ set -e
 # --- 1. Standardwerte und Konfiguration ---
 DB_USER="svwsadmin"
 MARIADB_ROOT_PASSWORD=""
+MARIADB_PORT="${MARIADB_PORT:-3306}"
 AUTO_CONFIRM=false
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -119,15 +120,37 @@ fi
 MYCNF=$(mktemp)
 chmod 600 "$MYCNF"
 trap 'rm -f "$MYCNF"' EXIT
-printf '[client]\nuser=root\npassword="%s"\n' "${MARIADB_ROOT_PASSWORD//\"/\\\"}" > "$MYCNF"
+
+# Zugangsdaten für einen Host schreiben: "localhost" nutzt den Unix-Socket,
+# "127.0.0.1" eine TCP-Verbindung (z. B. MariaDB im Docker-Container)
+write_conf() {
+    printf '[client]\nuser=root\npassword="%s"\nhost=%s\n' "${MARIADB_ROOT_PASSWORD//\"/\\\"}" "$1" > "$MYCNF"
+    [ "$1" = "localhost" ] || printf 'protocol=TCP\nport=%s\n' "$MARIADB_PORT" >> "$MYCNF"
+}
 
 db() {
     mariadb --defaults-extra-file="$MYCNF" -N -B -e "$1"
 }
 
+write_conf localhost
 if ! db "SELECT 1;" > /dev/null 2>&1; then
-    echo "FEHLER: Anmeldung als root an der MariaDB fehlgeschlagen. Passwort prüfen."
-    exit 1
+    if ! timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/${MARIADB_PORT}" 2>/dev/null; then
+        echo "[FEHLER] Port ${MARIADB_PORT} auf 127.0.0.1 ist nicht erreichbar."
+        echo "Ohne diesen Port ist keine Verbindung zur MariaDB möglich."
+        echo "Mögliche Ursachen:"
+        echo "  - Die MariaDB läuft nicht:        systemctl status mariadb (bzw. docker ps)"
+        echo "  - Sie lauscht auf anderem Port:   ss -ltnp | grep 3306"
+        echo "    (dann z. B. MARIADB_PORT=3307 bash $(basename "$0") ...)"
+        echo "  - Netzwerkzugriff ist abgeschaltet (skip-networking oder bind-address)"
+        exit 1
+    fi
+    write_conf 127.0.0.1
+    if ! DB_ERROR=$(db "SELECT 1;" 2>&1 >/dev/null); then
+        echo "FEHLER: Anmeldung als root an der MariaDB fehlgeschlagen."
+        echo "Meldung der MariaDB: ${DB_ERROR}"
+        exit 1
+    fi
+    echo "Hinweis: Anmeldung per Socket nicht möglich, verbinde per TCP (127.0.0.1:${MARIADB_PORT})."
 fi
 
 # --- 2. Prüfen, ob der Benutzer existiert ---

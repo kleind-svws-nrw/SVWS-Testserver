@@ -116,6 +116,39 @@ fi
 
 export MYSQL_PWD="$MARIADB_ROOT_PASSWORD"
 
+# --- Verbindung zur MariaDB ermitteln ---
+# Erst über den Unix-Socket, sonst per TCP über 127.0.0.1 (z. B. MariaDB im
+# Docker-Container mit Portweiterleitung 3306:3306 - dort gibt es keinen Socket)
+MARIADB_PORT="${MARIADB_PORT:-3306}"
+MARIADB_CONN=()
+MARIADB_OK=false
+if MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mariadb -u root -e "SELECT 1;" > /dev/null 2>&1; then
+    MARIADB_OK=true
+elif timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/${MARIADB_PORT}" 2>/dev/null; then
+    MARIADB_CONN=(-h 127.0.0.1 -P "$MARIADB_PORT" --protocol=TCP)
+    if MARIADB_ERROR=$(MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mariadb "${MARIADB_CONN[@]}" -u root -e "SELECT 1;" 2>&1 >/dev/null); then
+        MARIADB_OK=true
+        echo "Hinweis: Anmeldung per Socket nicht möglich, verbinde per TCP (127.0.0.1:${MARIADB_PORT})."
+    fi
+else
+    MARIADB_PORT_CLOSED=true
+fi
+if [ "$MARIADB_OK" = false ]; then
+    if [ "${MARIADB_PORT_CLOSED:-false}" = true ]; then
+        echo "[FEHLER] Port ${MARIADB_PORT} auf 127.0.0.1 ist nicht erreichbar."
+        echo "Ohne diesen Port ist keine Verbindung zur MariaDB möglich."
+        echo "Mögliche Ursachen:"
+        echo "  - Die MariaDB läuft nicht:        systemctl status mariadb (bzw. docker ps)"
+        echo "  - Sie lauscht auf anderem Port:   ss -ltnp | grep 3306"
+        echo "    (dann z. B. MARIADB_PORT=3307 bash $(basename "$0") ...)"
+        echo "  - Netzwerkzugriff ist abgeschaltet (skip-networking oder bind-address)"
+    else
+        echo "[FEHLER] Anmeldung als root an der MariaDB fehlgeschlagen."
+        echo "Meldung der MariaDB: ${MARIADB_ERROR:-}"
+    fi
+    exit 1
+fi
+
 # 1. Quelldaten aus JSON extrahieren
 if [[ ! -f "$CONFIG_FILE" ]]; then
     echo "Fehler: Konfigurationsdatei $CONFIG_FILE nicht gefunden!"
@@ -133,7 +166,7 @@ fi
 # 2. Datenbank-Dump erstellen
 DUMP_FILE="temp_${DB_NAME}.sql"
 echo "Erstelle Dump von $DB_NAME..."
-if mariadb-dump -h localhost -u root "$DB_NAME" > "$DUMP_FILE"; then
+if mariadb-dump "${MARIADB_CONN[@]}" -u root "$DB_NAME" > "$DUMP_FILE"; then
     
     for i in $(seq 1 "$COUNT"); do
         NEW_DB="${DB_NAME}_$i"
@@ -141,22 +174,22 @@ if mariadb-dump -h localhost -u root "$DB_NAME" > "$DUMP_FILE"; then
         echo "Erstelle Klon: $NEW_DB"
         
         # Datenbank in MariaDB anlegen
-        mariadb -u root -e "CREATE DATABASE IF NOT EXISTS \`$NEW_DB\`;"
+        mariadb "${MARIADB_CONN[@]}" -u root -e "CREATE DATABASE IF NOT EXISTS \`$NEW_DB\`;"
         
         # Daten importieren
-        mariadb -u root "$NEW_DB" < "$DUMP_FILE"
+        mariadb "${MARIADB_CONN[@]}" -u root "$NEW_DB" < "$DUMP_FILE"
 
         # Berechtigungen dynamisch für alle Hosts des Users setzen
         echo "Setze Berechtigungen für User '$SOURCE_USER' auf '$NEW_DB'..."
-        USER_HOSTS=$(mariadb -u root -N -e "SELECT Host FROM mysql.user WHERE User='$SOURCE_USER';")
+        USER_HOSTS=$(mariadb "${MARIADB_CONN[@]}" -u root -N -e "SELECT Host FROM mysql.user WHERE User='$SOURCE_USER';")
         
         if [[ -z "$USER_HOSTS" ]]; then
             echo "WARNUNG: User '$SOURCE_USER' wurde in der MariaDB user-Tabelle nicht gefunden!"
         else
             for U_HOST in $USER_HOSTS; do
-                mariadb -u root -e "GRANT ALL PRIVILEGES ON \`$NEW_DB\`.* TO '$SOURCE_USER'@'$U_HOST';"
+                mariadb "${MARIADB_CONN[@]}" -u root -e "GRANT ALL PRIVILEGES ON \`$NEW_DB\`.* TO '$SOURCE_USER'@'$U_HOST';"
             done
-            mariadb -u root -e "FLUSH PRIVILEGES;"
+            mariadb "${MARIADB_CONN[@]}" -u root -e "FLUSH PRIVILEGES;"
         fi
 
         # 3. JSON Eintrag in svwsconfig.json hinzufügen
