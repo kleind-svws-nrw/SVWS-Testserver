@@ -118,7 +118,7 @@ Installiert einen kompletten Test- oder Schulungsserver aus den veröffentlichte
 1. SVWS-Server mit dem Linux-Installer (`install_svws_testserver.sh`)
 2. WeNoM unter Apache2, nur Port 443 (`install_wenom_testserver.sh`)
 3. WebLuPO unter nginx, Port 80 (`install_weblupo_testserver.sh`)
-4. SVWS-Tools derselben Version nach `/opt/app/svws/tools`, als `AppsPath` in der `svwsconfig.json` eingetragen
+4. SVWS-Tools derselben Version nach `/opt/app/svws/tools`, als `AppsPath` in der `svwsconfig.json` eingetragen. Gibt es die SVWS-Tools in dieser Version nicht, wird Version 1.5.1 geladen; klappt auch das nicht, läuft die Installation mit einer Warnung ohne Tools weiter.
 5. Testdatenbanken aus [SVWS-NRW/SVWS-TestSqlites](https://github.com/SVWS-NRW/SVWS-TestSqlites) importieren (`create_svws_testdbs.sh`)
 6. Benutzerkennwörter in allen Testdatenbanken setzen (`generate_svws_userpasswords.sh`): `Admin` bekommt in allen Datenbanken dasselbe Kennwort, alle übrigen Benutzer ein eigenes
 7. Übersichtsseite `http://<Adresse>/`
@@ -219,7 +219,7 @@ Wie `install_all_in_one.sh`, aber der SVWS-Server wird aus einem GitHub-Branch g
 + Der SVWS-Server wird mit dem selbst gebauten Linux-Installer nach `/opt/app/svws` installiert (Port 8443).
 + WeNoM und WebLuPO werden zuerst aus dem Release installiert und dann durch die selbst gebauten Dateien ersetzt.
 + Die gebauten Dateien liegen in `/var/www/html/Downloads`. Die Unterseite `http://<Adresse>/Downloads/` listet sie zum Herunterladen; die Übersichtsseite verlinkt darauf in der Section *Download Files*.
-+ SVWS-Tools, Testdatenbanken, Kennwörter, Übersichtsseite und Testzugang wie bei `install_all_in_one.sh`. Samba-Freigaben und Schulungsmodus gibt es nur bei `install_all_in_one.sh`.
++ SVWS-Tools (mit Rückfall auf Version 1.5.1), Testdatenbanken, Kennwörter, Übersichtsseite und Testzugang wie bei `install_all_in_one.sh`. Samba-Freigaben und Schulungsmodus gibt es nur bei `install_all_in_one.sh`.
 
 **Optionen:**
 

@@ -44,7 +44,8 @@ Optionen:
   -b  Git-Branch, z. B. dev oder master (optional, Standard: dev)
   -p  Passwort für MariaDB-Root und Keystore (optional, sonst Zufallsgenerierung)
   -v  Release-Version für WeNoM, WebLuPO und SVWS-Tools, z. B. 1.5.1
-      (optional, Standard: neueste Version von github.com/SVWS-NRW/SVWS-Server/releases)
+      (optional, Standard: neueste Version von github.com/SVWS-NRW/SVWS-Server/releases;
+      gibt es die SVWS-Tools in dieser Version nicht, wird 1.5.1 geladen)
   -d  Domainname des Servers für Übersichtsseite und WeNoM-Zertifikat
       (optional, sonst wird die IP-Adresse des Servers verwendet)
   -a  Passwort für den geschützten Bereich /Testzugang (Benutzer svwsadmin)
@@ -439,27 +440,44 @@ fi
 # 8. SVWS-Tools installieren
 #############################################
 TOOLS_DIR="${SVWS_APP_PATH}/tools"
-TOOLS_URL="https://github.com/SVWS-NRW/SVWS-Tools/releases/download/v${SVWSVERSION}/svws-tools-${SVWSVERSION}.zip"
+# Fallback, falls es die SVWS-Tools in der gewünschten Version nicht gibt
+TOOLS_FALLBACK_VERSION="1.5.1"
 
-echo "Installiere SVWS-Tools ${SVWSVERSION} nach ${TOOLS_DIR}..."
+# Lädt die SVWS-Tools einer Version in eine Datei; Rückgabe 0 bei Erfolg
+#   download_tools <Version> <Zieldatei>
+download_tools() {
+    wget -q -O "$2" "https://github.com/SVWS-NRW/SVWS-Tools/releases/download/v${1}/svws-tools-${1}.zip"
+}
+
+TOOLS_VERSION="$SVWSVERSION"
 TMPZIP=$(mktemp --suffix=.zip)
-if ! wget -q -O "$TMPZIP" "$TOOLS_URL"; then
-    rm -f "$TMPZIP"
-    echo "Fehler: SVWS-Tools ${SVWSVERSION} konnten nicht geladen werden (gibt es dieses Release?)."
-    exit 1
+echo "Installiere SVWS-Tools ${TOOLS_VERSION} nach ${TOOLS_DIR}..."
+if ! download_tools "$TOOLS_VERSION" "$TMPZIP"; then
+    echo "WARNUNG: SVWS-Tools ${TOOLS_VERSION} nicht gefunden, verwende Version ${TOOLS_FALLBACK_VERSION}."
+    TOOLS_VERSION="$TOOLS_FALLBACK_VERSION"
+    if ! download_tools "$TOOLS_VERSION" "$TMPZIP"; then
+        TOOLS_VERSION=""
+    fi
 fi
 
-# ZIP unverändert in den Tools-Ordner entpacken (vorhandene Dateien werden überschrieben)
-mkdir -p "$TOOLS_DIR"
-unzip -q -o "$TMPZIP" -d "$TOOLS_DIR"
+if [ -n "$TOOLS_VERSION" ]; then
+    # ZIP unverändert in den Tools-Ordner entpacken (vorhandene Dateien werden überschrieben)
+    mkdir -p "$TOOLS_DIR"
+    unzip -q -o "$TMPZIP" -d "$TOOLS_DIR"
+    chown -R --reference="$SVWS_APP_PATH" "$TOOLS_DIR"
+
+    # SVWS-Server auf die Tools hinweisen (AppsPath) und neu starten
+    if set_svws_config "AppsPath" "$TOOLS_DIR"; then
+        systemctl restart svws
+        echo "SVWS-Tools ${TOOLS_VERSION} installiert."
+    else
+        echo "WARNUNG: AppsPath konnte nicht gesetzt werden, die SVWS-Tools sind nicht erreichbar."
+    fi
+else
+    echo "WARNUNG: Auch die SVWS-Tools ${TOOLS_FALLBACK_VERSION} konnten nicht geladen werden."
+    echo "Die Installation läuft ohne SVWS-Tools weiter (nachholen mit: bash install_tools.sh)."
+fi
 rm -f "$TMPZIP"
-chown -R --reference="$SVWS_APP_PATH" "$TOOLS_DIR"
-
-# SVWS-Server auf die Tools hinweisen (AppsPath) und neu starten
-if ! set_svws_config "AppsPath" "$TOOLS_DIR"; then
-    exit 1
-fi
-systemctl restart svws
 
 # Erzeugt die Unterseite /Downloads/index.html mit allen Build-Dateien
 # im Download-Verzeichnis (index.html selbst ausgenommen).
