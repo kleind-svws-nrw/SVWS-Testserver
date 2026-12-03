@@ -558,7 +558,7 @@ INDEX_FILE="/var/www/html/index.html"
 write_downloads_page "$DOWNLOAD_DIR" "BUILD ${BUILD_DATE} - BRANCH ${BUILD_BRANCH} - SERVERMODE ${SERVERMODE}"
 echo "Download-Seite erzeugt: ${DOWNLOAD_DIR}/index.html"
 
-# Section "Testzugänge" nur, wenn ein Testzugang angelegt wird (-a)
+# Section "Testzugang" nur, wenn ein Testzugang angelegt wird (-a)
 TESTZUGANG_SECTION=""
 if [ -n "$ACCESS_PASSWORD" ]; then
     TESTZUGANG_SECTION="
@@ -566,16 +566,9 @@ if [ -n "$ACCESS_PASSWORD" ]; then
         <table class=\"w3-table w3-bordered w3-hoverable\">
             <thead>
                 <tr class=\"w3-light-grey\">
-                    <th>Testzugänge</th>
-                    <th>Adresse</th>
+                    <th><a href=\"Testzugang/\">Testzugang</a></th>
                 </tr>
             </thead>
-            <tbody>
-                <tr>
-                    <td>Zugangsdaten und Kennwortlisten (geschützt, Benutzer svwsadmin)</td>
-                    <td><a href=\"Testzugang/\">http://${SERVER_HOST}/Testzugang/</a></td>
-                </tr>
-            </tbody>
         </table>
     </section>
 "
@@ -614,7 +607,7 @@ cat > "$INDEX_FILE" <<EOF
     <section>
         <h3>SVWS-Server, WeNoM und WebLuPO</h3>
         <p><b>Testserver</b> – ausschließlich für Testzwecke vorgesehen!</p>
-        <p>Diese Versionen befinden sich noch in der Testphase und<br>
+        <p>Diese Versionen befinden sich noch in der Testphase und
         sind <b>nicht für den produktiven Einsatz</b> geeignet.</p>
         <p><b>BUILD ${BUILD_DATE} - BRANCH ${BUILD_BRANCH} - SERVERMODE ${SERVERMODE}</b></p>
     </section>
@@ -652,14 +645,9 @@ ${TESTZUGANG_SECTION}
         <table class="w3-table w3-bordered w3-hoverable">
             <thead>
                 <tr class="w3-light-grey">
-                    <th>Download Files</th>
+                    <th><a href="Downloads/">Download Files</a></th>
                 </tr>
             </thead>
-            <tbody>
-                <tr>
-                    <td><a href="Downloads/">Alle Build-Dateien (Linux-Installer, WeNoM, WebLuPO)</a></td>
-                </tr>
-            </tbody>
         </table>
     </section>
 

@@ -198,6 +198,39 @@ table_row() {
     printf '                <tr>\n                    <td><a href="%s">%s</a></td>\n                </tr>\n' "$1" "$2"
 }
 
+# Stellt die Section "Download Files" einer älteren Übersichtsseite (Tabelle
+# mit Dateiliste) auf den Link /Downloads/ in der Überschrift um.
+#   convert_download_section <Datei>
+convert_download_section() {
+    local file="$1" tmp
+    tmp=$(mktemp)
+    if awk '
+        /<table/                      { buf = $0 "\n"; intable = 1; next }
+        intable                       { buf = buf $0 "\n"
+                                        if (index($0, "<th>Download Files</th>")) hit = 1
+                                        if ($0 ~ /<\/table>/) {
+                                            if (hit) {
+                                                print "        <table class=\"w3-table w3-bordered w3-hoverable\">"
+                                                print "            <thead>"
+                                                print "                <tr class=\"w3-light-grey\">"
+                                                print "                    <th><a href=\"Downloads/\">Download Files</a></th>"
+                                                print "                </tr>"
+                                                print "            </thead>"
+                                                print "        </table>"
+                                                done = 1
+                                            } else printf "%s", buf
+                                            intable = 0; hit = 0; buf = ""
+                                        }
+                                        next }
+        { print }
+        END { if (!done) exit 1 }
+    ' "$file" > "$tmp"; then
+        cat "$tmp" > "$file"; rm -f "$tmp"
+    else
+        rm -f "$tmp"; echo "Fehler: In ${file} wurde die Section \"Download Files\" nicht gefunden."; return 1
+    fi
+}
+
 # Erzeugt die Unterseite /Downloads/index.html mit allen Build-Dateien
 # im Download-Verzeichnis (index.html selbst ausgenommen).
 #   write_downloads_page <Download-Verzeichnis> <Build-Zeile>
@@ -445,18 +478,17 @@ write_downloads_page "$DOWNLOAD_DIR" "$BUILD_LINE"
 echo "Download-Seite neu aufgebaut: ${DOWNLOAD_DIR}/index.html"
 
 if [ -f "$INDEX_FILE" ]; then
-    # Auf der Hauptseite bleiben die Sections "Testserver" und "Testzugänge"
-    # unverändert. In "Download Files" steht nur der Link auf /Downloads/
-    # (stellt bei älteren Seiten mit Dateiliste auf den Link um).
-    replace_first_tbody "$INDEX_FILE" "$(cat <<'ROWS'
-                <tr>
-                    <td><a href="Downloads/">Alle Build-Dateien (Linux-Installer, WeNoM, WebLuPO)</a></td>
-                </tr>
-ROWS
-)"$'\n' "<th>Download Files</th>" || exit 1
+    # Die Hauptseite verlinkt in der Überschrift "Download Files" nur auf
+    # /Downloads/; sie muss dafür nicht geändert werden. Ältere Seiten mit
+    # einer Dateiliste werden auf diesen Aufbau umgestellt, alles andere
+    # (Testserver, Testzugang) bleibt unverändert.
+    if grep -qF '<th>Download Files</th>' "$INDEX_FILE"; then
+        convert_download_section "$INDEX_FILE" || exit 1
+        echo "Section \"Download Files\" der Übersichtsseite auf den Link /Downloads/ umgestellt."
+    fi
     sed -i "s|<p><b>BUILD .*</b></p>|<p><b>${BUILD_LINE}</b></p>|" "$INDEX_FILE"
-    if [ -d "$TESTZUGANG_DIR" ] && ! grep -q '<th>Testzugänge</th>' "$INDEX_FILE"; then
-        echo "Hinweis: Die Übersichtsseite hat noch keine Section \"Testzugänge\" (ältere Installation)."
+    if [ -d "$TESTZUGANG_DIR" ] && ! grep -qF 'href="Testzugang/"' "$INDEX_FILE"; then
+        echo "Hinweis: Die Übersichtsseite hat noch keine Section \"Testzugang\" (ältere Installation)."
     fi
     echo "Übersichtsseite aktualisiert: ${INDEX_FILE}"
 else

@@ -373,6 +373,22 @@ fi
 INDEX_FILE="/var/www/html/index.html"
 INSTALL_DATE=$(date '+%Y-%m-%d %H:%M')
 
+# Section "Testzugang" nur, wenn ein Testzugang angelegt wird (-a oder -sm)
+TESTZUGANG_SECTION=""
+if [ -n "$ACCESS_PASSWORD" ]; then
+    TESTZUGANG_SECTION="
+    <section>
+        <table class=\"w3-table w3-bordered w3-hoverable\">
+            <thead>
+                <tr class=\"w3-light-grey\">
+                    <th><a href=\"Testzugang/\">Testzugang</a></th>
+                </tr>
+            </thead>
+        </table>
+    </section>
+"
+fi
+
 echo "Erzeuge Übersichtsseite ${INDEX_FILE} für ${SERVER_HOST}..."
 mkdir -p "$(dirname "$INDEX_FILE")"
 cat > "$INDEX_FILE" <<EOF
@@ -406,7 +422,7 @@ cat > "$INDEX_FILE" <<EOF
     <section>
         <h3>SVWS-Server, WeNoM und WebLuPO</h3>
         <p><b>Testserver</b> – ausschließlich für Testzwecke vorgesehen!</p>
-        <p>Diese Versionen befinden sich noch in der Testphase und<br>
+        <p>Diese Versionen befinden sich noch in der Testphase und
         sind <b>nicht für den produktiven Einsatz</b> geeignet.</p>
         <p><b>VERSION ${SVWSVERSION} - INSTALLIERT ${INSTALL_DATE}</b></p>
     </section>
@@ -439,7 +455,7 @@ cat > "$INDEX_FILE" <<EOF
             </tbody>
         </table>
     </section>
-
+${TESTZUGANG_SECTION}
 </main>
 </body>
 </html>
