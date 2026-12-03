@@ -265,6 +265,14 @@ Bringt einen mit `install_all_in_one_fromScratch.sh` eingerichteten Server auf d
 bash update_all_in_one_fromScratch.sh
 ```
 
+**Als nächtlicher Cronjob** (`crontab -e`), z. B. täglich um 3:03 Uhr:
+
+```
+3 3 * * * bash /root/Installationsskripte/update_all_in_one_fromScratch.sh >/dev/null 2>&1
+```
+
+Das Skript ist dafür vorbereitet: Es setzt einen vollständigen `PATH` (cron kennt nur `/usr/bin:/bin`), lässt `apt`/`dpkg` ohne Rückfragen laufen und behält dabei geänderte Konfigurationsdateien, und es startet nicht, solange ein anderer Lauf noch aktiv ist. `>/dev/null 2>&1` verhindert die tägliche Mail von cron; das Protokoll steht ohnehin im Ordner `log/`. Dasselbe gilt für `update_all_in_one.sh`.
+
 **Download** -> [update_all_in_one_fromScratch.sh](https://github.com/kleind-svws-nrw/SVWS-Testserver/raw/refs/heads/main/update_all_in_one_fromScratch.sh)
 
 ---

@@ -155,6 +155,30 @@ else
     USER_PASSWORD=""
 fi
 
+# --- Für den Aufruf per cron ---
+# cron setzt nur PATH=/usr/bin:/bin; dpkg, der Linux-Installer u. a. brauchen
+# auch die sbin-Verzeichnisse
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
+
+# Nur ein Lauf gleichzeitig (z. B. cron und ein Aufruf von Hand)
+LOCK_FILE="/run/$(basename "$0" .sh).lock"
+exec 9>"$LOCK_FILE"
+if ! flock -n 9; then
+    echo "Fehler: $(basename "$0") läuft bereits (Sperre ${LOCK_FILE})."
+    exit 1
+fi
+
+# Keine Rückfragen von apt/dpkg, auch nicht bei geänderten Konfigurationsdateien:
+# vorhandene Konfigurationen werden behalten. APT_CONFIG gilt auch für apt-Aufrufe
+# in den aufgerufenen Skripten und im Linux-Installer.
+export DEBIAN_FRONTEND=noninteractive
+APT_CONF_FILE=$(mktemp)
+cat > "$APT_CONF_FILE" <<'EOF'
+Dpkg::Options { "--force-confdef"; "--force-confold"; };
+EOF
+export APT_CONFIG="$APT_CONF_FILE"
+trap 'rm -f "$APT_CONF_FILE"' EXIT
+
 # --- Gesamte Ausgabe zusätzlich in eine Logdatei schreiben ---
 LOG_DIR="${SCRIPT_DIR}/log"
 mkdir -p "$LOG_DIR"
@@ -165,7 +189,6 @@ chmod 600 "$LOG_FILE"    # enthält Kennwörter, daher nur für root lesbar
 exec > >(tee -a "$LOG_FILE") 2>&1
 echo "Protokoll des Updates: $LOG_FILE"
 
-export DEBIAN_FRONTEND=noninteractive
 shopt -s nullglob
 
 # Setzt einen Eintrag in der svwsconfig.json (legt ihn an, falls er fehlt)
@@ -212,7 +235,9 @@ SERVERMODE=$(jq -r '.ServerMode // empty' "$SVWS_CONFIG")
 APPS_PATH=$(jq -r '.AppsPath // empty' "$SVWS_CONFIG")
 
 echo "Aktualisiere All-in-one-Testserver auf Version ${SVWSVERSION}..."
-apt update && apt upgrade -y && apt autoremove -y
+if ! { apt-get update && apt-get upgrade -y && apt-get autoremove -y; }; then
+    echo "WARNUNG: Das Update des Basissystems (apt) ist fehlgeschlagen. Das Update läuft trotzdem weiter."
+fi
 
 #############################################
 # 1. Alle Datenbanken des SVWS-Servers löschen

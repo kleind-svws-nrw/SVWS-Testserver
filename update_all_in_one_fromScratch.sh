@@ -84,6 +84,30 @@ INDEX_FILE="/var/www/html/index.html"
 TESTZUGANG_DIR="/var/www/html/Testzugang"
 PASSWORD_DIR="${SCRIPTS_DIR}/Kennwoerter"
 
+# --- Für den Aufruf per cron ---
+# cron setzt nur PATH=/usr/bin:/bin; dpkg, der Linux-Installer u. a. brauchen
+# auch die sbin-Verzeichnisse
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
+
+# Nur ein Lauf gleichzeitig (z. B. cron und ein Aufruf von Hand)
+LOCK_FILE="/run/$(basename "$0" .sh).lock"
+exec 9>"$LOCK_FILE"
+if ! flock -n 9; then
+    echo "Fehler: $(basename "$0") läuft bereits (Sperre ${LOCK_FILE})."
+    exit 1
+fi
+
+# Keine Rückfragen von apt/dpkg, auch nicht bei geänderten Konfigurationsdateien:
+# vorhandene Konfigurationen werden behalten. APT_CONFIG gilt auch für apt-Aufrufe
+# in den aufgerufenen Skripten und im Linux-Installer.
+export DEBIAN_FRONTEND=noninteractive
+APT_CONF_FILE=$(mktemp)
+cat > "$APT_CONF_FILE" <<'EOF'
+Dpkg::Options { "--force-confdef"; "--force-confold"; };
+EOF
+export APT_CONFIG="$APT_CONF_FILE"
+trap 'rm -f "$APT_CONF_FILE"' EXIT
+
 # --- Gesamte Ausgabe zusätzlich in eine Logdatei schreiben ---
 LOG_DIR="${SCRIPTS_DIR}/log"
 mkdir -p "$LOG_DIR"
@@ -94,7 +118,6 @@ chmod 600 "$LOG_FILE"    # enthält Kennwörter, daher nur für root lesbar
 exec > >(tee -a "$LOG_FILE") 2>&1
 echo "Protokoll des Updates: $LOG_FILE"
 
-export DEBIAN_FRONTEND=noninteractive
 # Nicht passende Muster ergeben eine leere Liste statt des Musters selbst
 shopt -s nullglob
 
@@ -250,7 +273,9 @@ SERVERMODE=$(jq -r '.ServerMode // empty' "$SVWS_CONFIG")
 APPS_PATH=$(jq -r '.AppsPath // empty' "$SVWS_CONFIG")
 
 echo "Update des Basissystems..."
-apt update && apt upgrade -y && apt autoremove -y
+if ! { apt-get update && apt-get upgrade -y && apt-get autoremove -y; }; then
+    echo "WARNUNG: Das Update des Basissystems (apt) ist fehlgeschlagen. Das Update läuft trotzdem weiter."
+fi
 
 #############################################
 # 0. Alte Build-Dateien löschen
@@ -269,10 +294,11 @@ if ! git -C "$SVWS_DIR" pull; then
     exit 1
 fi
 
+# 9>&-: der Gradle-Daemon läuft weiter und darf die Sperre nicht erben
 if ! ( cd "$SVWS_DIR" \
         && ./gradlew clean wipe \
         && ./gradlew :svws-openapi:assembleTranspiled build -x test \
-        && ./gradlew buildLinuxInstaller ); then
+        && ./gradlew buildLinuxInstaller ) 9>&-; then
     echo "Fehler: Der Gradle-Build in ${SVWS_DIR} ist fehlgeschlagen."
     exit 1
 fi
