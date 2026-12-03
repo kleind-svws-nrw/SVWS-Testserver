@@ -33,7 +33,8 @@ usage() {
     cat <<EOF
 Verwendung: bash $(basename "$0")
 
-Lädt alle Skripte aus github.com/kleind-svws-nrw/SVWS-Testserver (Branch main)
+Lädt alle Skripte aus github.com/kleind-svws-nrw/SVWS-Testserver,
+Ordner Testserverskripte (Branch main),
 in den Unterordner ./Installationsskripte herunter.
 Vorher werden das System aktualisiert und curl sowie jq installiert.
 
@@ -57,7 +58,7 @@ set -e
 
 OWNER="kleind-svws-nrw"
 REPO="SVWS-Testserver"
-PATH_IN_REPO=""        # leer = Hauptverzeichnis des Repositorys
+PATH_IN_REPO="Testserverskripte"   # Unterordner mit den Skripten (leer = Hauptverzeichnis)
 BRANCH="main"          # nur stabile Stände
 
 apt update && apt upgrade -y && apt autoremove -y

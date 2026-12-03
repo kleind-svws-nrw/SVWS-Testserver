@@ -141,7 +141,7 @@ echo "Verwende Release-Version für WeNoM, WebLuPO und SVWS-Tools: $SVWSVERSION"
 
 # Ordner, in dem dieses Skript liegt
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DOWNLOAD_SCRIPT_URL="https://github.com/kleind-svws-nrw/SVWS-Testserver/raw/refs/heads/main/download_all_scripts.sh"
+DOWNLOAD_SCRIPT_URL="https://github.com/kleind-svws-nrw/SVWS-Testserver/raw/refs/heads/main/Testserverskripte/download_all_scripts.sh"
 
 # Skripte, die für die All-in-one-Installation benötigt werden
 REQUIRED_SCRIPTS=(
