@@ -278,7 +278,9 @@ fi
 #############################################
 # 3. Build-Dateien bereitstellen
 #############################################
-DOWNLOAD_DIR="/var/www/html/download"
+DOWNLOAD_DIR="/var/www/html/Downloads"
+# Altes Download-Verzeichnis früherer Versionen entfernen
+rm -rf /var/www/html/download
 
 # Tatsächlich gebauten Branch für die Übersichtsseite merken
 BUILD_BRANCH=$(git -C "$SVWS_DIR" branch --show-current 2>/dev/null)
@@ -459,23 +461,105 @@ if ! set_svws_config "AppsPath" "$TOOLS_DIR"; then
 fi
 systemctl restart svws
 
+# Erzeugt die Unterseite /Downloads/index.html mit allen Build-Dateien
+# im Download-Verzeichnis (index.html selbst ausgenommen).
+#   write_downloads_page <Download-Verzeichnis> <Build-Zeile>
+write_downloads_page() {
+    local dir="$1" build_info="$2" rows="" file
+    while IFS= read -r file; do
+        rows+="                <tr>
+                    <td><a href=\"${file}\">${file}</a></td>
+                </tr>
+"
+    done < <(find "$dir" -maxdepth 1 -type f ! -name 'index.html' -printf '%f\n' | sort)
+    if [ -z "$rows" ]; then
+        rows="                <tr>
+                    <td>Keine Build-Dateien vorhanden</td>
+                </tr>
+"
+    fi
+    cat > "${dir}/index.html" <<EOF
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <title>SVWS-Testserver - Download Files</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta charset="UTF-8">
+    <link rel="stylesheet" href="https://www.w3schools.com/w3css/4/w3.css">
+    <style>
+        .header-bg { background-color: #003462; color: white; }
+    </style>
+</head>
+<body>
+
+<header class="w3-container header-bg">
+    <div class="w3-row">
+        <div class="w3-half w3-container">
+            <h1><a href="../" style="text-decoration:none;">SVWS-Testserver</a></h1>
+            <h4>Download Files</h4>
+        </div>
+        <div class="w3-half w3-container">
+            <img src="../logo_nrw.jpg" alt="NRW Logo" height="150" class="w3-right w3-padding-16">
+        </div>
+    </div>
+</header>
+
+<main class="w3-container w3-padding-large">
+
+    <section>
+        <p><b>${build_info}</b></p>
+        <p><a href="../">Zurück zur Übersicht</a></p>
+    </section>
+
+    <section>
+        <table class="w3-table w3-bordered w3-hoverable">
+            <thead>
+                <tr class="w3-light-grey">
+                    <th>Download Files</th>
+                </tr>
+            </thead>
+            <tbody>
+${rows}            </tbody>
+        </table>
+    </section>
+
+</main>
+</body>
+</html>
+EOF
+    chown www-data:www-data "${dir}/index.html"
+    chmod 644 "${dir}/index.html"
+}
+
 #############################################
 # 9. Übersichtsseite /var/www/html/index.html erzeugen
 #############################################
 INDEX_FILE="/var/www/html/index.html"
 
-# Tabellenzeilen für alle Dateien im Download-Verzeichnis erzeugen
-DOWNLOAD_ROWS=""
-while IFS= read -r FILE; do
-    DOWNLOAD_ROWS+="                <tr>
-                    <td><a href=\"download/${FILE}\">${FILE}</a></td>
+# Unterseite /Downloads/ mit allen Build-Dateien
+write_downloads_page "$DOWNLOAD_DIR" "BUILD ${BUILD_DATE} - BRANCH ${BUILD_BRANCH} - SERVERMODE ${SERVERMODE}"
+echo "Download-Seite erzeugt: ${DOWNLOAD_DIR}/index.html"
+
+# Section "Testzugänge" nur, wenn ein Testzugang angelegt wird (-a)
+TESTZUGANG_SECTION=""
+if [ -n "$ACCESS_PASSWORD" ]; then
+    TESTZUGANG_SECTION="
+    <section>
+        <table class=\"w3-table w3-bordered w3-hoverable\">
+            <thead>
+                <tr class=\"w3-light-grey\">
+                    <th>Testzugänge</th>
+                    <th>Adresse</th>
                 </tr>
-"
-done < <(find "$DOWNLOAD_DIR" -maxdepth 1 -type f -printf '%f\n' | sort)
-if [ -z "$DOWNLOAD_ROWS" ]; then
-    DOWNLOAD_ROWS="                <tr>
-                    <td>Keine Build-Dateien vorhanden</td>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Zugangsdaten und Kennwortlisten (geschützt, Benutzer svwsadmin)</td>
+                    <td><a href=\"Testzugang/\">http://${SERVER_HOST}/Testzugang/</a></td>
                 </tr>
+            </tbody>
+        </table>
+    </section>
 "
 fi
 
@@ -545,7 +629,7 @@ cat > "$INDEX_FILE" <<EOF
             </tbody>
         </table>
     </section>
-
+${TESTZUGANG_SECTION}
     <section>
         <table class="w3-table w3-bordered w3-hoverable">
             <thead>
@@ -554,7 +638,10 @@ cat > "$INDEX_FILE" <<EOF
                 </tr>
             </thead>
             <tbody>
-${DOWNLOAD_ROWS}            </tbody>
+                <tr>
+                    <td><a href="Downloads/">Alle Build-Dateien (Linux-Installer, WeNoM, WebLuPO)</a></td>
+                </tr>
+            </tbody>
         </table>
     </section>
 

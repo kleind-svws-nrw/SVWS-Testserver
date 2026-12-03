@@ -87,7 +87,10 @@ Ergebnis einer All-in-one-Installation:
 
 `<Adresse>` ist der mit `-d` angegebene Domainname, sonst die IP-Adresse des Servers.
 
-**Übersichtsseite** (`/var/www/html/index.html`): Tabelle *Testserver* mit Namen und Links zu SVWS-Server, WeNoM, WebLuPO und SVWS-Tools sowie Version und Datum der Installation. Bei der fromScratch-Variante folgt darunter die Tabelle *Download Files* mit den selbst gebauten Dateien (Linux-Installer, WeNoM, WebLuPO).
+**Übersichtsseite** (`/var/www/html/index.html`): Section *Testserver* mit Namen und Links zu SVWS-Server, WeNoM, WebLuPO und SVWS-Tools sowie Version und Datum der Installation. Bei der fromScratch-Variante folgen darunter:
+
++ *Testzugänge* mit dem Link auf den geschützten Ordner `/Testzugang/` (nur wenn ein Testzugang angelegt wurde)
++ *Download Files* mit dem Link auf die Unterseite `http://<Adresse>/Downloads/`. Diese Seite listet die selbst gebauten Dateien (Linux-Installer, WeNoM, WebLuPO) zum Herunterladen.
 
 **Testzugang** (`/var/www/html/Testzugang/`): Der Ordner ist per nginx mit dem Benutzer `svwsadmin` und einem Passwort geschützt (Basic Auth). Die Verschlüsselung übernimmt ein vorgeschalteter Reverse-Proxy. Er enthält:
 
@@ -215,7 +218,7 @@ Wie `install_all_in_one.sh`, aber der SVWS-Server wird aus einem GitHub-Branch g
 + Das Repository [SVWS-NRW/SVWS-Server](https://github.com/SVWS-NRW/SVWS-Server) wird in den Ordner `SVWS-Server` **neben** dem Skriptordner geklont und mit Gradle gebaut (ohne Tests), inkl. Linux-Installer, WeNoM und WebLuPO.
 + Der SVWS-Server wird mit dem selbst gebauten Linux-Installer nach `/opt/app/svws` installiert (Port 8443).
 + WeNoM und WebLuPO werden zuerst aus dem Release installiert und dann durch die selbst gebauten Dateien ersetzt.
-+ Die gebauten Dateien liegen zum Herunterladen unter `http://<Adresse>/download/` und stehen in der Tabelle *Download Files* der Übersichtsseite.
++ Die gebauten Dateien liegen in `/var/www/html/Downloads`. Die Unterseite `http://<Adresse>/Downloads/` listet sie zum Herunterladen; die Übersichtsseite verlinkt darauf in der Section *Download Files*.
 + SVWS-Tools, Testdatenbanken, Kennwörter, Übersichtsseite und Testzugang wie bei `install_all_in_one.sh`. Samba-Freigaben und Schulungsmodus gibt es nur bei `install_all_in_one.sh`.
 
 **Optionen:**
@@ -251,7 +254,7 @@ Bringt einen mit `install_all_in_one_fromScratch.sh` eingerichteten Server auf d
 7. neue WebLuPO einspielen
 8. Testdatenbanken neu importieren
 9. Benutzerkennwörter neu setzen (Admin-Kennwort aus der `.env`)
-10. nur die Tabelle *Download Files* der Übersichtsseite ersetzen; die Tabelle *Testserver* bleibt unverändert
+10. Download-Seite `http://<Adresse>/Downloads/` mit den neuen Build-Dateien neu aufbauen. Auf der Übersichtsseite ändern sich nur die Build-Zeile und der Link in *Download Files*; die Sections *Testserver* und *Testzugänge* bleiben unverändert.
 11. Testzugang aktualisieren (Kennwortlisten, Admin-Kennwort, Links)
 
 > **Achtung:** Alle Datenbanken und alle WeNoM-Daten werden gelöscht!

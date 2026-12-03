@@ -45,7 +45,7 @@ Testserver auf den aktuellen Stand seines Git-Branches:
   6. neue WebLuPO einspielen
   7. Testdatenbanken neu importieren
   8. Benutzerkennwörter neu setzen (Admin-Kennwort aus der .env)
-  9. Download-Bereich der Übersichtsseite aktualisieren
+  9. Download-Seite http://<Adresse>/Downloads/ neu aufbauen
  10. Testzugang aktualisieren (Kennwortlisten, Admin-Kennwort, Links)
 
 ACHTUNG: Alle Datenbanken und alle WeNoM-Daten werden gelöscht!
@@ -79,7 +79,7 @@ SVWS_CONFIG="${SVWS_APP_PATH}/svwsconfig.json"
 WENOM_DIR="/var/www/html/wenom"
 PHPVERSION="8.4"     # PHP-Version des WeNoM (PHP-FPM), wie in install_wenom_testserver.sh
 WEBLUPO_DIR="/var/www/html/weblupo"
-DOWNLOAD_DIR="/var/www/html/download"
+DOWNLOAD_DIR="/var/www/html/Downloads"
 INDEX_FILE="/var/www/html/index.html"
 TESTZUGANG_DIR="/var/www/html/Testzugang"
 PASSWORD_DIR="${SCRIPTS_DIR}/Kennwoerter"
@@ -173,6 +173,76 @@ replace_first_tbody() {
 #   table_row <Link> <Text>
 table_row() {
     printf '                <tr>\n                    <td><a href="%s">%s</a></td>\n                </tr>\n' "$1" "$2"
+}
+
+# Erzeugt die Unterseite /Downloads/index.html mit allen Build-Dateien
+# im Download-Verzeichnis (index.html selbst ausgenommen).
+#   write_downloads_page <Download-Verzeichnis> <Build-Zeile>
+write_downloads_page() {
+    local dir="$1" build_info="$2" rows="" file
+    while IFS= read -r file; do
+        rows+="                <tr>
+                    <td><a href=\"${file}\">${file}</a></td>
+                </tr>
+"
+    done < <(find "$dir" -maxdepth 1 -type f ! -name 'index.html' -printf '%f\n' | sort)
+    if [ -z "$rows" ]; then
+        rows="                <tr>
+                    <td>Keine Build-Dateien vorhanden</td>
+                </tr>
+"
+    fi
+    cat > "${dir}/index.html" <<EOF
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <title>SVWS-Testserver - Download Files</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta charset="UTF-8">
+    <link rel="stylesheet" href="https://www.w3schools.com/w3css/4/w3.css">
+    <style>
+        .header-bg { background-color: #003462; color: white; }
+    </style>
+</head>
+<body>
+
+<header class="w3-container header-bg">
+    <div class="w3-row">
+        <div class="w3-half w3-container">
+            <h1><a href="../" style="text-decoration:none;">SVWS-Testserver</a></h1>
+            <h4>Download Files</h4>
+        </div>
+        <div class="w3-half w3-container">
+            <img src="../logo_nrw.jpg" alt="NRW Logo" height="150" class="w3-right w3-padding-16">
+        </div>
+    </div>
+</header>
+
+<main class="w3-container w3-padding-large">
+
+    <section>
+        <p><b>${build_info}</b></p>
+        <p><a href="../">Zurück zur Übersicht</a></p>
+    </section>
+
+    <section>
+        <table class="w3-table w3-bordered w3-hoverable">
+            <thead>
+                <tr class="w3-light-grey">
+                    <th>Download Files</th>
+                </tr>
+            </thead>
+            <tbody>
+${rows}            </tbody>
+        </table>
+    </section>
+
+</main>
+</body>
+</html>
+EOF
+    chown www-data:www-data "${dir}/index.html"
+    chmod 644 "${dir}/index.html"
 }
 
 # Einstellungen merken, die das Installer-Update evtl. zurücksetzt
@@ -334,24 +404,34 @@ if [ ${#FAILED_DBS[@]} -gt 0 ]; then
 fi
 
 #############################################
-# 9. Download-Bereich der Übersichtsseite aktualisieren
+# 9. Download-Seite /Downloads/ neu aufbauen
 #############################################
+# Altes Download-Verzeichnis früherer Versionen entfernen
+rm -rf /var/www/html/download
 mkdir -p "$DOWNLOAD_DIR"
 rm -f "${DOWNLOAD_DIR:?}"/*
 cp "$INSTALL_SCRIPT" "$INSTALL_ARCHIVE" "$WENOM_ZIP" "$WEBLUPO_ZIP" "$DOWNLOAD_DIR"/
 chown www-data:www-data "$DOWNLOAD_DIR"/*
 
-if [ -f "$INDEX_FILE" ]; then
-    # Nur die Tabelle "Download Files" wird ersetzt,
-    # die Tabelle mit den Links zu den Servern bleibt erhalten
-    DOWNLOAD_ROWS=""
-    while IFS= read -r f; do
-        DOWNLOAD_ROWS+=$(table_row "download/${f}" "$f")$'\n'
-    done < <(find "$DOWNLOAD_DIR" -maxdepth 1 -type f -printf '%f\n' | sort)
-    replace_first_tbody "$INDEX_FILE" "$DOWNLOAD_ROWS" "<th>Download Files</th>" || exit 1
+BUILD_DATE=$(date '+%Y-%m-%d %H:%M')
+BUILD_LINE="BUILD ${BUILD_DATE} - BRANCH ${BUILD_BRANCH} - SERVERMODE ${SERVERMODE}"
+write_downloads_page "$DOWNLOAD_DIR" "$BUILD_LINE"
+echo "Download-Seite neu aufgebaut: ${DOWNLOAD_DIR}/index.html"
 
-    BUILD_DATE=$(date '+%Y-%m-%d %H:%M')
-    sed -i "s|<p><b>BUILD .*</b></p>|<p><b>BUILD ${BUILD_DATE} - BRANCH ${BUILD_BRANCH} - SERVERMODE ${SERVERMODE}</b></p>|" "$INDEX_FILE"
+if [ -f "$INDEX_FILE" ]; then
+    # Auf der Hauptseite bleiben die Sections "Testserver" und "Testzugänge"
+    # unverändert. In "Download Files" steht nur der Link auf /Downloads/
+    # (stellt bei älteren Seiten mit Dateiliste auf den Link um).
+    replace_first_tbody "$INDEX_FILE" "$(cat <<'ROWS'
+                <tr>
+                    <td><a href="Downloads/">Alle Build-Dateien (Linux-Installer, WeNoM, WebLuPO)</a></td>
+                </tr>
+ROWS
+)"$'\n' "<th>Download Files</th>" || exit 1
+    sed -i "s|<p><b>BUILD .*</b></p>|<p><b>${BUILD_LINE}</b></p>|" "$INDEX_FILE"
+    if [ -d "$TESTZUGANG_DIR" ] && ! grep -q '<th>Testzugänge</th>' "$INDEX_FILE"; then
+        echo "Hinweis: Die Übersichtsseite hat noch keine Section \"Testzugänge\" (ältere Installation)."
+    fi
     echo "Übersichtsseite aktualisiert: ${INDEX_FILE}"
 else
     echo "Hinweis: ${INDEX_FILE} nicht gefunden, die Übersichtsseite wurde nicht aktualisiert."
