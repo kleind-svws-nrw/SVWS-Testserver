@@ -50,6 +50,9 @@ Installiert einen All-in-one-Testserver aus den veröffentlichten Releases:
      (nur lesen) und \\\\<Adresse>\\SVWS-Arbeitsverzeichnis (lesen und schreiben)
   9. Geschützter Testzugang http://<Adresse>/Testzugang/ (nur mit -a),
      mit -sv auch mit den Samba-Freigaben
+ 10. Nur mit -sm: Cronjob beim Systemstart, der WeNoM-Zertifikat und Links
+     auf die aktuelle IP-Adresse umstellt (generate_new_wenom_cert.sh,
+     update_index_IPs.sh), z. B. für geklonte Schulungs-VMs
 
 Optionen:
   -v  Version des SVWS-Servers und der SVWS-Tools, z. B. 1.5.1 (Pflicht)
@@ -149,8 +152,12 @@ fi
 # install_svws_testserver.sh die .env für den Linux-Installer ab
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-for s in install_svws_testserver.sh install_wenom_testserver.sh install_weblupo_testserver.sh \
-         create_svws_testdbs.sh generate_svws_userpasswords.sh; do
+REQUIRED_SCRIPTS=(install_svws_testserver.sh install_wenom_testserver.sh install_weblupo_testserver.sh
+                  create_svws_testdbs.sh generate_svws_userpasswords.sh)
+# Schulungsmodus: diese Skripte werden beim Systemstart per cron aufgerufen
+[ "$TRAINING_MODE" = true ] && REQUIRED_SCRIPTS+=(generate_new_wenom_cert.sh update_index_IPs.sh)
+
+for s in "${REQUIRED_SCRIPTS[@]}"; do
     if [ ! -f "${SCRIPT_DIR}/${s}" ]; then
         echo "Fehler: ${s} wurde in ${SCRIPT_DIR} nicht gefunden."
         exit 1
@@ -749,6 +756,36 @@ fi
 fi
 
 #############################################
+# 10. Schulungsmodus: Zertifikat und Links beim Systemstart anpassen (nur mit -sm)
+#############################################
+# Eine geklonte Schulungs-VM bekommt eine neue IP-Adresse. Beim Start wird
+# deshalb das WeNoM-Zertifikat neu erzeugt und die IP auf Übersichts- und
+# Testzugang-Seite ersetzt. Der Eintrag ist mit CRON_MARKER gekennzeichnet,
+# damit er bei einer erneuten Installation nicht doppelt angelegt wird.
+CRON_MARKER="# SVWS-Schulungsserver: Zertifikat und IP beim Start"
+CRON_LOG="/var/log/cert-boot.log"
+if [ "$TRAINING_MODE" = true ]; then
+    # cron ist auf Minimalinstallationen nicht immer vorhanden
+    if ! command -v crontab &> /dev/null; then
+        apt-get install -y cron
+        systemctl enable --now cron
+    fi
+
+    if [ -n "$DOMAIN" ]; then
+        # Mit Domain: Zertifikat mit Domain und neuer IP; die Links nutzen die
+        # Domain und müssen nicht angepasst werden
+        CRON_LINE="@reboot sleep 60 && /bin/bash ${SCRIPT_DIR}/generate_new_wenom_cert.sh -d ${DOMAIN} >> ${CRON_LOG} 2>&1 ${CRON_MARKER}"
+    else
+        CRON_LINE="@reboot sleep 60 && /bin/bash ${SCRIPT_DIR}/generate_new_wenom_cert.sh >> ${CRON_LOG} 2>&1 && /bin/bash ${SCRIPT_DIR}/update_index_IPs.sh >> ${CRON_LOG} 2>&1 ${CRON_MARKER}"
+    fi
+    # Vorhandene Einträge behalten, einen früheren Eintrag dieses Skripts ersetzen
+    CRON_OLD=$(crontab -l 2>/dev/null | grep -vF "$CRON_MARKER" || true)
+    { [ -n "$CRON_OLD" ] && echo "$CRON_OLD"; echo "$CRON_LINE"; } | crontab -
+    echo "Cronjob beim Systemstart eingerichtet (Protokoll: ${CRON_LOG}):"
+    echo "  $CRON_LINE"
+fi
+
+#############################################
 # TODO: weitere Installationsschritte
 #############################################
 
@@ -757,6 +794,7 @@ echo "Installation abgeschlossen (Version ${SVWSVERSION})."
 if [ "$TRAINING_MODE" = true ]; then
     echo "SCHULUNGSMODUS: Alle Passwörter (MariaDB, Keystore, Schema-Benutzer, Admin und"
     echo "alle übrigen Benutzer der Testdatenbanken, Testzugang, Samba) sind das Passwort aus -p."
+    echo "Beim Systemstart werden WeNoM-Zertifikat und IP-Adressen der Webseiten angepasst (crontab -l)."
 fi
 if [ "$PW_GIVEN" = false ]; then
     # Von install_svws_testserver.sh erzeugt - in Schritt 5 aus der .env gelesen

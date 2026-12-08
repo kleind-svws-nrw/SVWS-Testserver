@@ -19,6 +19,19 @@ Diese Sammlung enthält Bash-Skripte, mit denen sich Test- und Schulungsserver r
 + Versionsnummern werden ohne führendes `v` angegeben, also z. B. `1.5.1`. Die passenden Versionen stehen unter [SVWS-Server Releases](https://github.com/SVWS-NRW/SVWS-Server/releases).
 + Für den Build aus dem Quellcode (`…_fromScratch.sh`) braucht der Server genug Arbeitsspeicher, empfohlen sind mindestens **8 GB**. Bricht der Gradle-Build mit Exit-Code `137` ab, war der Speicher zu knapp.
 
+## Schnellanleitung All-in-One-Schulungsserver
+
+Um einen All-in-one-Schulungsserver im aktuellen Release zu erstellen, bitte folgende Befehle als root auf einem frisch installierten Debian ausführen:
+
+```bash
+wget https://github.com/kleind-svws-nrw/SVWS-Testserver/raw/refs/heads/main/Testserverskripte/download_all_scripts.sh
+bash download_all_scripts.sh
+cd Installationsskripte
+bash install_all_in_one.sh -sm -v 1.5.1 -sv 3.6.1 -p SchulungsPasswort
+```
+
+`SchulungsPasswort` durch ein eigenes Passwort (mindestens 6 Zeichen) ersetzen. Es gilt im Schulungsmodus (`-sm`) für alle Zugänge. Mit `-v` wird die Version des SVWS-Servers, mit `-sv` die Version von SchILD3 angegeben. Details stehen unter [install_all_in_one.sh](#install_all_in_onesh).
+
 ## Übersicht
 
 | Skript | Zweck |
@@ -29,6 +42,7 @@ Diese Sammlung enthält Bash-Skripte, mit denen sich Test- und Schulungsserver r
 | [update_all_in_one.sh](#update_all_in_onesh) | All-in-one-Server auf eine neue Release-Version bringen |
 | [install_all_in_one_fromScratch.sh](#install_all_in_one_fromscratchsh) | Kompletter Testserver, SVWS-Server aus einem GitHub-Branch gebaut |
 | [update_all_in_one_fromScratch.sh](#update_all_in_one_fromscratchsh) | Aus dem Branch gebauten All-in-one-Server neu bauen und aktualisieren |
+| [update_index_IPs.sh](#update_index_ipssh) | Nach einem IP-Wechsel die IP auf Übersichts- und Testzugang-Seite ersetzen |
 | **SVWS-Server** | |
 | [install_svws_testserver.sh](#install_svws_testserversh) | SVWS-Server mit dem offiziellen Linux-Installer |
 | [install_svws_testserver_fromScratch.sh](#install_svws_testserver_fromscratchsh) | SVWS-Server aus einem GitHub-Branch bauen |
@@ -37,6 +51,7 @@ Diese Sammlung enthält Bash-Skripte, mit denen sich Test- und Schulungsserver r
 | **WeNoM und WebLuPO** | |
 | [install_wenom_testserver.sh](#install_wenom_testserversh) | WeNoM unter Apache2 einrichten |
 | [update_wenom_testserver.sh](#update_wenom_testserversh) | WeNoM neu einspielen oder Zertifikat erneuern |
+| [generate_new_wenom_cert.sh](#generate_new_wenom_certsh) | Nur das Zertifikat des WeNoM neu erzeugen |
 | [wenom_to_multiwenom.sh](#wenom_to_multiwenomsh) | Mehrere WeNoM-Instanzen über eigene Subdomains |
 | [install_weblupo_testserver.sh](#install_weblupo_testserversh) | WebLuPO unter nginx einrichten |
 | [update_weblupo_testserver.sh](#update_weblupo_testserversh) | WebLuPO auf eine andere Version bringen |
@@ -124,6 +139,7 @@ Installiert einen kompletten Test- oder Schulungsserver aus den veröffentlichte
 7. Übersichtsseite `http://<Adresse>/`
 8. Samba-Freigaben (nur mit `-sv`), siehe unten
 9. Geschützter Testzugang `http://<Adresse>/Testzugang/` (nur mit `-a` oder `-sm`)
+10. Cronjob beim Systemstart (nur mit `-sm`), siehe Schulungsmodus
 
 **Optionen:**
 
@@ -161,6 +177,18 @@ Für Schulungsserver bekommen im Schulungsmodus **alle** Zugänge das Passwort a
 + Samba (mit `-sv`)
 
 Ohne `-p` oder mit einem Passwort unter 6 Zeichen (Mindestlänge des Keystores) bricht das Skript vor jeder Änderung ab.
+
+Außerdem richtet der Schulungsmodus in der crontab von root einen Eintrag ein, der **beim Systemstart** (nach 60 Sekunden) alles auf die aktuelle IP-Adresse umstellt. Das ist z. B. für geklonte Schulungs-VMs gedacht, die beim Start eine neue IP bekommen:
+
+```
+@reboot sleep 60 && /bin/bash <Skriptordner>/generate_new_wenom_cert.sh >> /var/log/cert-boot.log 2>&1 && /bin/bash <Skriptordner>/update_index_IPs.sh >> /var/log/cert-boot.log 2>&1
+```
+
++ [generate_new_wenom_cert.sh](#generate_new_wenom_certsh) erzeugt das WeNoM-Zertifikat für die neue IP.
++ [update_index_IPs.sh](#update_index_ipssh) ersetzt die alte IP auf der Übersichtsseite und der Testzugang-Seite.
++ Wurde mit `-d` eine Domain angegeben, wird nur das Zertifikat erneuert (mit Domain und neuer IP); die Links nutzen dann die Domain und bleiben unverändert.
++ Die Ausgabe steht in `/var/log/cert-boot.log`. Bei einer erneuten Installation wird der Eintrag ersetzt, nicht doppelt angelegt. Andere Einträge der crontab bleiben erhalten.
++ Die beiden Skripte müssen deshalb im Skriptordner liegen bleiben.
 
 **Beispiele:**
 
@@ -274,6 +302,35 @@ bash update_all_in_one_fromScratch.sh
 Das Skript ist dafür vorbereitet: Es setzt einen vollständigen `PATH` (cron kennt nur `/usr/bin:/bin`), lässt `apt`/`dpkg` ohne Rückfragen laufen und behält dabei geänderte Konfigurationsdateien, und es startet nicht, solange ein anderer Lauf noch aktiv ist. `>/dev/null 2>&1` verhindert die tägliche Mail von cron; das Protokoll steht ohnehin im Ordner `log/`. Dasselbe gilt für `update_all_in_one.sh`.
 
 **Download** -> [update_all_in_one_fromScratch.sh](https://github.com/kleind-svws-nrw/SVWS-Testserver/raw/refs/heads/main/Testserverskripte/update_all_in_one_fromScratch.sh)
+
+### update_index_IPs.sh
+
+Passt nach einem Wechsel der IP-Adresse des Servers die Links auf der Übersichtsseite (`/var/www/html/index.html`) und der Testzugang-Seite (`/var/www/html/Testzugang/index.html`) an. Die Seiten müssen von `install_all_in_one.sh` oder `install_all_in_one_fromScratch.sh` erzeugt worden sein.
+
+1. Die **alte IP** wird aus dem Link des SVWS-Servers auf der Übersichtsseite gelesen, z. B. `https://192.168.11.68:8443/` → `192.168.11.68`.
+2. Die **neue IP** ist die Adresse der Netzwerkkarte, über die der Server nach außen kommuniziert (Docker-Bridges wie `172.17.0.1` werden so nicht erwischt), oder die mit `-i` angegebene.
+3. In beiden Seiten wird **nur die Zahlenfolge** der alten IP ersetzt. Was davor steht (`http://`, `https://`, `\\` bei Samba-Freigaben) und danach (`:8443/`, `/weblupo/`, `/app/start` …), bleibt erhalten. Ähnliche Adressen wie `192.168.11.6` oder `10.192.168.11.68` werden nicht verändert.
+
+Von jeder geänderten Seite wird vorher eine Sicherung `index.html.bak` angelegt. Hat sich die IP nicht geändert, tut das Skript nichts. Fehlt die Testzugang-Seite, wird sie übersprungen.
+
+**Optionen:**
+
+| Parameter | Info |
+|-|-|
+| -i | Optional: neue IP-Adresse. Hinter NAT oder einem Reverse-Proxy die von außen erreichbare Adresse angeben. |
+| -o | Optional: alte IP-Adresse, falls sie nicht aus dem Link des SVWS-Servers gelesen werden kann (z. B. bei einer Installation mit Domain) |
+| -w | Optional: Webverzeichnis, Standard `/var/www/html` |
+
+**Beispiele:**
+
+```bash
+bash update_index_IPs.sh
+bash update_index_IPs.sh -i 192.168.11.70
+```
+
+> **Hinweis:** Das WeNoM-Zertifikat enthält die alte IP-Adresse. Das Skript zeigt am Ende den passenden Aufruf von `generate_new_wenom_cert.sh -d <neue IP>` an.
+
+**Download** -> [update_index_IPs.sh](https://github.com/kleind-svws-nrw/SVWS-Testserver/raw/refs/heads/main/Testserverskripte/update_index_IPs.sh)
 
 ---
 
@@ -436,6 +493,38 @@ bash update_wenom_testserver.sh -c -d wenom.meineschule.de   # nur Zertifikat, W
 ```
 
 **Download** -> [update_wenom_testserver.sh](https://github.com/kleind-svws-nrw/SVWS-Testserver/raw/refs/heads/main/Testserverskripte/update_wenom_testserver.sh)
+
+### generate_new_wenom_cert.sh
+
+Erzeugt für den WeNoM ein neues selbstsigniertes Zertifikat (10 Jahre gültig), z. B. nach einem Wechsel der Domain oder der IP-Adresse. Der WeNoM selbst und seine Daten bleiben unverändert.
+
+Das Skript:
+
++ trägt die Domain bzw. IP als `ServerName` in die `/etc/apache2/sites-available/default-ssl.conf` ein (ein vorhandener `ServerName` wird ersetzt)
++ erzeugt das Zertifikat unter `/etc/ssl/certs/wenomtest-selfsigned.crt` mit dem Schlüssel unter `/etc/ssl/private/wenomtest-selfsigned.key`. Mit einer Domain enthält es die Domain und zusätzlich die IP-Adresse des Servers, ohne Domain bzw. mit einer IP-Adresse bei `-d` nur die IP.
++ prüft die Apache-Konfiguration (`apache2ctl configtest`) und startet Apache erst dann neu
++ zeigt zum Schluss Name, Ablaufdatum und alle Namen im Zertifikat an
+
+Das bisherige Zertifikat wird erst ersetzt, wenn das neue erfolgreich erzeugt wurde. Ist die Apache-Konfiguration danach fehlerhaft, stellt das Skript den vorherigen Stand wieder her und startet Apache nicht neu; der WeNoM läuft dann mit dem alten Zertifikat weiter.
+
+Voraussetzung ist ein mit `install_wenom_testserver.sh` eingerichteter WeNoM.
+
+**Optionen:**
+
+| Parameter | Info |
+|-|-|
+| -d | Optional: Domainname oder IP-Adresse für Zertifikat und `ServerName`. Ohne Angabe wird die IP-Adresse des Servers verwendet. |
+
+**Beispiele:**
+
+```bash
+bash generate_new_wenom_cert.sh
+bash generate_new_wenom_cert.sh -d wenom.meineschule.de
+```
+
+> **Hinweis:** Dasselbe erledigt `update_wenom_testserver.sh -c -d <Domain>`. `generate_new_wenom_cert.sh` ist die eigenständige Variante mit Prüfung der Apache-Konfiguration und Rückfall auf das alte Zertifikat.
+
+**Download** -> [generate_new_wenom_cert.sh](https://github.com/kleind-svws-nrw/SVWS-Testserver/raw/refs/heads/main/Testserverskripte/generate_new_wenom_cert.sh)
 
 ### wenom_to_multiwenom.sh
 
