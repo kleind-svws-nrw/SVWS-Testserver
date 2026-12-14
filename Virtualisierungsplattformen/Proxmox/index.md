@@ -6,7 +6,7 @@ Diese Anleitung beschreibt die Installation von Proxmox, das Klonen und Erstelle
 
 Grundlage ist zunächst ein Debian 13, idealerweise mit graphischer Oberfläche. Dies ist zwar nicht in der Originalen Proxmox PVE version so voegesehen, hat jedoch den Vorteil, dass direkt mit einem Firefox die Erreichbarkeit der Webservices geprüft werden kann.
 
-Die Installation eines Debiansystems ist in der Anleitung zu Virtualbox in grundlegend beschrieben. Bitte darauf hier eine grafisch Oberfläche mitinstallieren.
+Die Installation eines Debiansystems ist in der [Anleitung zu VirtualBox](../VirtualBox/index.md) grundlegend beschrieben. Bitte darauf hier eine grafische Oberfläche mitinstallieren.
 
 ### Installation Proxmox auf einer Debian 13
 
@@ -16,11 +16,11 @@ Die Installation eines Debiansystems ist in der Anleitung zu Virtualbox in grund
 
 Der ProxmoxServer sollte eine fixe IP außerhalb der DHCP-Range des eigenen Netzwerkes erhalten, sodass sich diese nicht verändert.
 
-![alt text](image-4.png)
+![alt text](graphics/image-4.png)
 
 Aktuelle IP Adresse und den namen des Netzwerkadapters anzeigen lassen: `ip a`
 
-![alt text](image-5.png)
+![alt text](graphics/image-5.png)
 
 Problem: "Networkmanager ist aktiv" das ist inkompatibel mit dem Proxmoxsystem, daher durch ifupdown2 ersetzen:
 
@@ -112,30 +112,30 @@ Damit ist der Proxmox PVE installiert und kann unter <https://192.168.11.222:800
 
 ## Einrichtung der internen, virtuellen Netzwerkbrücke
 
-![alt text](image-12.png)
+![alt text](graphics/image-12.png)
 
-![alt text](image-10.png)
+![alt text](graphics/image-10.png)
 
-![alt text](image-11.png)
+![alt text](graphics/image-11.png)
 
 ## LX Container
 
 Zuerst ein Template con Proxmox herunterladen:
-![alt text](image-6.png)
+![alt text](graphics/image-6.png)
 
 Dann "Create CT"
 
-![alt text](image-7.png)
+![alt text](graphics/image-7.png)
 
-![alt text](image-8.png)
+![alt text](graphics/image-8.png)
 
 ... Beliebige Werte für CPU und Ram angeben und das Netzwerk per DHCP auf der internen virtuellen Netzwerkbrücke
 
-![alt text](image-13.png)
+![alt text](graphics/image-13.png)
 
 Container starten und einloggen:
 
-![alt text](image-14.png)
+![alt text](graphics/image-14.png)
 
 ## Für Fortgeschrittene: Sofware Driven Network (SDN) in Proxmox
 
@@ -235,7 +235,7 @@ echo "options kvm-amd nested=1" > /etc/modprobe.d/kvm-amd.confmodprobe -r kvm_am
 
 Hier ein Beispiel, wie man erkenn, welcher Prozessor in Betrieb ist und ob das Modul geladen ist.
 
-![alt text](image-3.png)
+![alt text](graphics/image-3.png)
 
 mit `cat /sys/module/kvm_intel/parameters/nested` Y: Nested virtualisierung aktiv
 
@@ -245,8 +245,8 @@ mit `cat /sys/module/kvm_intel/parameters/nested` Y: Nested virtualisierung akti
 + Festplatte: 32–64 GB+
 + Netzwerk: VirtIO
 
-![alt text](image.png)
+![alt text](graphics/image.png)
 
-![alt text](image-1.png)
+![alt text](graphics/image-1.png)
 
-![alt text](image-2.png)
+![alt text](graphics/image-2.png)
