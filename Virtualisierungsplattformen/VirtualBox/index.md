@@ -16,23 +16,23 @@ Zur Installation ist Visual C++ ggf zusätzlich benötigt.
 
 ### Installieren  von Visual C++
 
-![alt text](image.png)
+![alt text](graphics/image.png)
 
-![alt text](image-1.png)
+![alt text](graphics/image-1.png)
 
 ### Installieren von Virtualbox
 
-![alt text](image-2.png)
+![alt text](graphics/image-2.png)
 
-![alt text](image-3.png)
+![alt text](graphics/image-3.png)
 
-![alt text](image-4.png)
+![alt text](graphics/image-4.png)
 
 folgende Warungen einfach ignorieren:
 
-![alt text](image-5.png)
+![alt text](graphics/image-5.png)
 
-![alt text](image-6.png)
+![alt text](graphics/image-6.png)
 
 ## Installation von Debian 13 auf einer virtuellen Maschine (VM)
 
@@ -40,71 +40,79 @@ Download eines Debain .iso Images von der offiziellen Seite: <https://www.debian
 
 Download -> [Debian 13.5.0](https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/debian-13.5.0-amd64-netinst.iso)
 
-![alt text](image-7.png)
+![alt text](graphics/image-7.png)
 
 Virtual Box öffnen und eine neue Maschine erstellen.
 
-![alt text](image-8.png)
+![alt text](graphics/image-8.png)
 
-Dann die gewünschten Werte angeben:
+Dann die gewünschten Werte angeben: Name der VM, Ordner und das heruntergeladene ISO-Abbild. VirtualBox erkennt Debian 13 und setzt standardmäßig einen Haken bei „Mit unbeaufsichtigter Installation fortfahren“:
 
-![alt text](image-11.png)
+![alt text](graphics/image-9.png)
 
-![alt text](image-10.png)
+Diesen Haken entfernen, damit die Installation von Debian Schritt für Schritt selbst durchgeführt werden kann:
+
+![alt text](graphics/image-11.png)
+
+![alt text](graphics/image-10.png)
 
 VM Starten und den Anweisungen folgen
 
-![alt text](image-14.png)
+![alt text](graphics/image-14.png)
+
+Mit „Install“ läuft die Installation im Textmodus, hier z. B. bei der Auswahl der Tastaturbelegung (Standard 32: Deutsch):
+
+![alt text](graphics/image-15.png)
 
 Alternativ den graphischen Installer nehmen:
 
-![alt text](image-16.png)
+![alt text](graphics/image-16.png)
 
 ... mehrer Fenster müssen ausgefüllt werden oder geben Informationen
 
-![alt text](image-17.png)
+![alt text](graphics/image-17.png)
 
 ... unter anderem die Angabe, wo wir den Download haben
 
-![alt text](image-18.png)
+![alt text](graphics/image-18.png)
 
-![alt text](image-19.png)
+![alt text](graphics/image-19.png)
 
-![alt text](image-20.png)
+![alt text](graphics/image-20.png)
 
-![alt text](image-22.png)
+![alt text](graphics/image-22.png)
 
 ... Angaben zu Statistik und Softwarequellen übernehmen und entsprechend die Softwarepakete  angeben (siehe Screenshot):
 
-![alt text](image-23.png)
+![alt text](graphics/image-23.png)
 
-![alt text](image-24.png)
+![alt text](graphics/image-24.png)
 
-![alt text](image-25.png)
+![alt text](graphics/image-25.png)
 
 Installation abgeschlossen und reboot ...
 
-![alt text](image-26.png)
+![alt text](graphics/image-26.png)
 
 ### Einloggen und ausprobieren
 
-![alt text](image-27.png)
+![alt text](graphics/image-27.png)
 
 ... ggf die Netzwerkeinstellungen auf Netzwerkbrücke ändern, zum Beispiel für den Betrieb hinter einer Fritzbox.
 
-![alt text](image-29.png)
+![alt text](graphics/image-29.png)
 
-![alt text](image-28.png)
+![alt text](graphics/image-28.png)
 
 Alternativer login über die Powershell vom Windowssytem:
 
-![alt text](image-31.png)
+![alt text](graphics/image-31.png)
 
 ## Erstellen von Snapshots und Klonen
 
-![alt text](image-30.png)
+![alt text](graphics/image-30.png)
 
-![alt text](image-12.png)
+![alt text](graphics/image-12.png)
 
 Sicherungspunkte erstellen und Klone erstellen.
 
@@ -112,7 +120,7 @@ Sicherungspunkte erstellen und Klone erstellen.
 
 Zum Beispiel einen Klon erstellen und hochfahren.
 
-![alt text](image-13.png)
+![alt text](graphics/image-13.png)
 
 dann hier dieses Skript herunterladen und ausführen.
 

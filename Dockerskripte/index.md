@@ -3,6 +3,27 @@
 Ziel dieses Artikels ist es, auf einem Host ein Dockersystem mit mehreren Docker Containern aufzusetzen. Diese Container sind leicht zu warten und können schnell wieder zurückgesetzt werden.
 
 
+## Skripte in diesem Ordner
+
+Die Skripte werden als root auf dem Docker-Host (Debian 13) ausgeführt. Jeder SVWS-Server läuft zusammen mit einer eigenen MariaDB (`mariadb:lts`, automatische Aktualisierung der Datenbankdateien) in zwei Containern, die per Docker Compose gestartet werden. Die Daten liegen im Ordner des Servers unter `volume/`.
+
+| Skript | Zweck | Aufruf |
+|-|-|-|
+| `install_docker.sh` | Installiert Docker (inkl. Compose-Plugin) und nützliche Werkzeuge. | `bash install_docker.sh` |
+| `install_svws_testserver_docker.sh` | Installiert bzw. aktualisiert Docker, legt einen SVWS-Server unter `/docker/<Ordner>` an, startet ihn und importiert eine Testdatenbank. Ohne `-p` wird ein Passwort erzeugt. | `bash install_svws_testserver_docker.sh -o <Ordner> -v <Version> [-p <Passwort>] [-dn <FQDN>] [-pt <Port>]` |
+| `docker_create_svws.sh` | Legt einen weiteren SVWS-Server im Ordner `<Ordner>` (relativ zum aktuellen Verzeichnis) an und startet ihn. Der Port (Standard `8443`) muss frei sein. | `bash docker_create_svws.sh -o <Ordner> -v <Version> [-p <Passwort>] [-dn <FQDN>] [-pt <Port>]` |
+| `docker_multimport_sqlite.sh` | Importiert alle in `sqlite_db_sources.list` (neben dem Skript) aufgeführten SQLite-Datenbanken in einen laufenden SVWS-Container. | `bash docker_multimport_sqlite.sh -nr <Container> [-p <MariaDB-Root-Passwort>]` |
+| `clone_db_in_docker_container.sh` | Klont eine Datenbank eines SVWS-Servers unter `/docker/<Basisname>` n-mal, trägt die Klone in die `svwsconfig.json` ein und startet den Container neu. | `bash clone_db_in_docker_container.sh -c <Basisname> -d <Datenbank> -n <Anzahl> [-p <Passwort>]` |
+| `docker_rm_all_container.sh`, `delete_all_docker_container.sh` | Stoppen und löschen nach Rückfrage **alle** Docker-Container des Hosts (beide Skripte sind gleich). Die Daten unter `volume/` bleiben erhalten. | `bash docker_rm_all_container.sh` |
+
+Beispiel: erster Server und ein weiterer auf einem anderen Port:
+
+```bash
+bash install_svws_testserver_docker.sh -o svws01 -v 1.5.1 -pt 8443
+cd /docker
+bash /pfad/zu/docker_create_svws.sh -o svws02 -v 1.5.1 -pt 8444
+```
+
 ## Beispiel: Ein Testserver per Skript
 
 ```bash

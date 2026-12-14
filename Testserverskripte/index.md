@@ -24,9 +24,9 @@ Diese Sammlung enthält Bash-Skripte, mit denen sich Test- und Schulungsserver r
 Um einen All-in-one-Schulungsserver im aktuellen Release zu erstellen, bitte folgende Befehle als root auf einem frisch installierten Debian ausführen:
 
 ```bash
-wget https://github.com/kleind-svws-nrw/SVWS-Testserver/raw/refs/heads/main/Testserverskripte/download_all_scripts.sh
+wget https://github.com/kleind-svws-nrw/SVWS-Testserver/raw/refs/heads/main/download_all_scripts.sh
 bash download_all_scripts.sh
-cd Installationsskripte
+cd Testserverskripte
 bash install_all_in_one.sh -sm -v 1.5.1 -sv 3.6.1 -p SchulungsPasswort
 ```
 
@@ -36,7 +36,7 @@ bash install_all_in_one.sh -sm -v 1.5.1 -sv 3.6.1 -p SchulungsPasswort
 
 | Skript | Zweck |
 |-|-|
-| [download_all_scripts.sh](#download_all_scriptssh) | Lädt alle Skripte dieser Sammlung herunter |
+| [download_all_scripts.sh](#download_all_scriptssh) | Lädt alle Skripte herunter (Docker-, Proxmox- und Testserverskripte) |
 | **All-in-one** | |
 | [install_all_in_one.sh](#install_all_in_onesh) | Kompletter Test- oder Schulungsserver aus den veröffentlichten Releases |
 | [update_all_in_one.sh](#update_all_in_onesh) | All-in-one-Server auf eine neue Release-Version bringen |
@@ -68,19 +68,27 @@ bash install_all_in_one.sh -sm -v 1.5.1 -sv 3.6.1 -p SchulungsPasswort
 
 ### download_all_scripts.sh
 
-Lädt alle Skripte dieser Sammlung über die GitHub-API (Branch `main`) in den neu angelegten Unterordner `Installationsskripte` herunter. Vorab werden das System aktualisiert und `curl` sowie `jq` installiert.
+Das Skript liegt im Hauptverzeichnis des Repositorys. Es lädt über die GitHub-API (Branch `main`) die Ordner des Repositorys **vollständig** in gleichnamige Unterordner des aktuellen Verzeichnisses herunter:
+
+| Ordner | Inhalt |
+|-|-|
+| `Dockerskripte/` | Skripte für SVWS-Server in Docker-Containern |
+| `Proxmoxskripte/` | Skripte für Proxmox (LXC-Container) |
+| `Testserverskripte/` | Installationsskripte für Test- und Schulungsserver (diese Seite) |
+
+Unterordner werden mitgeladen, vorhandene Dateien überschrieben und alle `.sh`-Dateien ausführbar gemacht. Vorab werden das System aktualisiert und `curl` sowie `jq` installiert.
 
 **Beispiel:**
 
 ```bash
-wget https://github.com/kleind-svws-nrw/SVWS-Testserver/raw/refs/heads/main/Testserverskripte/download_all_scripts.sh
+wget https://github.com/kleind-svws-nrw/SVWS-Testserver/raw/refs/heads/main/download_all_scripts.sh
 bash download_all_scripts.sh
-cd Installationsskripte
+cd Testserverskripte
 ```
 
 > **Tipp:** Die All-in-one-Skripte erwarten die übrigen Skripte im selben Ordner. Am einfachsten lädt man daher immer die ganze Sammlung herunter.
 
-**Download** -> [download_all_scripts.sh](https://github.com/kleind-svws-nrw/SVWS-Testserver/raw/refs/heads/main/Testserverskripte/download_all_scripts.sh)
+**Download** -> [download_all_scripts.sh](https://github.com/kleind-svws-nrw/SVWS-Testserver/raw/refs/heads/main/download_all_scripts.sh)
 
 ---
 
@@ -296,7 +304,7 @@ bash update_all_in_one_fromScratch.sh
 **Als nächtlicher Cronjob** (`crontab -e`), z. B. täglich um 3:03 Uhr:
 
 ```
-3 3 * * * bash /root/Installationsskripte/update_all_in_one_fromScratch.sh >/dev/null 2>&1
+3 3 * * * bash /root/Testserverskripte/update_all_in_one_fromScratch.sh >/dev/null 2>&1
 ```
 
 Das Skript ist dafür vorbereitet: Es setzt einen vollständigen `PATH` (cron kennt nur `/usr/bin:/bin`), lässt `apt`/`dpkg` ohne Rückfragen laufen und behält dabei geänderte Konfigurationsdateien, und es startet nicht, solange ein anderer Lauf noch aktiv ist. `>/dev/null 2>&1` verhindert die tägliche Mail von cron; das Protokoll steht ohnehin im Ordner `log/`. Dasselbe gilt für `update_all_in_one.sh`.
@@ -781,9 +789,9 @@ Die Datei steht in der `.gitignore` und darf nicht weitergegeben werden.
 **Testserver mit allem in einem Schritt**
 
 ```bash
-wget https://github.com/kleind-svws-nrw/SVWS-Testserver/raw/refs/heads/main/Testserverskripte/download_all_scripts.sh
+wget https://github.com/kleind-svws-nrw/SVWS-Testserver/raw/refs/heads/main/download_all_scripts.sh
 bash download_all_scripts.sh
-cd Installationsskripte
+cd Testserverskripte
 bash install_all_in_one.sh -v 1.5.1 -d testserver.meineschule.de -a Testzugang -sv 3.6.1
 ```
 

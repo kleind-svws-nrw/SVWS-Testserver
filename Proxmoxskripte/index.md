@@ -1,5 +1,28 @@
 # Schulungsserver mit Proxmox
 
+## Skripte in diesem Ordner
+
+Die Skripte werden als root **auf dem Proxmox-Host** ausgeführt (sie nutzen `pct`). Vorgaben wie Netzwerkbrücke, Gateway oder Debian-Vorlage stehen oben in den Skripten und sind bei Bedarf anzupassen.
+
+| Skript | Zweck | Aufruf |
+|-|-|-|
+| `pve_create_lxc.sh` | Legt einen LXC-Container mit Debian 13 an (Brücke `vmbr1`, Gateway `10.0.0.1`). Ohne `-p` wird ein Passwort erzeugt; Hostname, Passwort und MAC stehen danach in der Beschreibung des Containers. | `bash pve_create_lxc.sh -nr <ID> [-p <Passwort>] [-ip <IP>] [-dn <FQDN>] [-mac <MAC>]` |
+| `pve_exec_svws_linuxinstaller.sh` | Lädt im Container das Installationsskript und richtet den SVWS-Server inkl. MariaDB mit dem Linux-Installer ein. | `bash pve_exec_svws_linuxinstaller.sh -nr <ID> [-p <Passwort>] [-v <Version>]` |
+| `clone_lxc.sh` | Klont einen vorhandenen Container n-mal, z. B. einen fertig eingerichteten Schulungsserver für alle Teilnehmenden. | `bash clone_lxc.sh -i <ID> -n <Anzahl>` |
+| `pve_delete_all_svws_dbs.sh` | Löscht im Container alle Datenbanken des SVWS-Servers, z. B. um nach einer Schulung zurückzusetzen. | `bash pve_delete_all_svws_dbs.sh -nr <ID> [-p <MariaDB-Root-Passwort>]` |
+| `pve_shutdown_all_LXC.sh` | Fährt alle LXC-Container der Node herunter und zeigt danach die Liste an. | `bash pve_shutdown_all_LXC.sh` |
+| `generate_nginx_reverseproxyentry.sh` | Legt für eine Domain einen nginx-Reverse-Proxy auf eine interne Adresse an (mit Sicherheits-Headern und Weiterleitung der Client-Daten) und holt per `certbot` ein Zertifikat. | `bash generate_nginx_reverseproxyentry.sh -dn <FQDN> -url <Ziel-URL>` |
+| `install_cert.sh` | Wie `generate_nginx_reverseproxyentry.sh`, aber mit einem einfachen Proxy-Eintrag ohne zusätzliche Header. | `bash install_cert.sh -dn <FQDN> -url <Ziel-URL>` |
+
+Typischer Ablauf für eine Schulung:
+
+```bash
+bash pve_create_lxc.sh -nr 101 -ip 10.0.0.101 -dn svws01.meine.domain
+bash pve_exec_svws_linuxinstaller.sh -nr 101 -v 1.5.1
+bash clone_lxc.sh -i 101 -n 15
+```
+
+
 ## SVWS Schulungsumgebung
 
 Zu einer Schulung ohne SchILD-NRW 3 sind die grundlegenden Anforderungen niedrig: Sie benötigen einen Rechner mit Browser und eine Anzahl von SVWS-Servern, die auch online bereit gestellt werden können.

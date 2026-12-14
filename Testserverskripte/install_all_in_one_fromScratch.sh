@@ -141,7 +141,7 @@ echo "Verwende Release-Version für WeNoM, WebLuPO und SVWS-Tools: $SVWSVERSION"
 
 # Ordner, in dem dieses Skript liegt
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DOWNLOAD_SCRIPT_URL="https://github.com/kleind-svws-nrw/SVWS-Testserver/raw/refs/heads/main/Testserverskripte/download_all_scripts.sh"
+DOWNLOAD_SCRIPT_URL="https://github.com/kleind-svws-nrw/SVWS-Testserver/raw/refs/heads/main/download_all_scripts.sh"
 
 # Skripte, die für die All-in-one-Installation benötigt werden
 REQUIRED_SCRIPTS=(
@@ -185,7 +185,7 @@ else
         exit 1
     fi
 
-    # lädt alle Skripte nach ./Installationsskripte
+    # lädt alle Skripte nach ./Dockerskripte, ./Proxmoxskripte und ./Testserverskripte
     if ! bash "$DOWNLOAD_SCRIPT"; then
         rm -f "$DOWNLOAD_SCRIPT"
         echo "Fehler: download_all_scripts.sh wurde mit einem Fehler beendet."
@@ -193,7 +193,7 @@ else
     fi
     rm -f "$DOWNLOAD_SCRIPT"
 
-    SCRIPTS_DIR="${SCRIPT_DIR}/Installationsskripte"
+    SCRIPTS_DIR="${SCRIPT_DIR}/Testserverskripte"
 
     # Prüfen, ob jetzt alles da ist
     for s in "${REQUIRED_SCRIPTS[@]}"; do

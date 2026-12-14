@@ -150,10 +150,12 @@ cat <<EOF > "$DOCKERBASEFOLDER/$FOLDER/docker-compose.yml"
 services:
   mariadb:
     restart: always
-    image: mariadb:latest
+    image: mariadb:lts
     container_name: ${FQDN}_mariadb
     env_file:
       - .env
+    environment:
+      MARIADB_AUTO_UPGRADE: "1"
     healthcheck:
       test: ["CMD-SHELL", "mariadb -u root -p${PASSWORD} -e 'SELECT 1'"]
       start_period: 20s
